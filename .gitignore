@@ -1,4 +1,7 @@
 # Segredos e dados pessoais: nunca publicar
+/privado/
+assinatura*
+senha*
 auth_key*
 mac.txt
 miband5_chave*
