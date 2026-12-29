@@ -1,0 +1,17 @@
+# Segredos e dados pessoais: nunca publicar
+auth_key*
+mac.txt
+miband5_chave*
+*.pcap
+btsnoop*
+
+# Desta maquina
+ambiente.local
+local.properties
+.gradle/
+.kotlin/
+build/
+__pycache__/
+*.apk
+*.keystore
+*.jks

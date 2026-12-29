@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="placa">#FFC20E</color>
+    <color name="asfalto">#16181A</color>
+    <color name="faixa">#F4F1EA</color>
+</resources>

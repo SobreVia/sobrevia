@@ -1,0 +1,16 @@
+{
+  "origem": "S23 Ultra, Android 17, pt-BR, 2026-12-29, Live Updates ligado; rua trocada por exemplo",
+  "pkg": "com.google.android.apps.maps",
+  "channelId": "1_foreground_1",
+  "android.template": "android.app.Notification$ProgressStyle",
+  "android.title": "80 m · Vire à esquerda na R. Exemplo",
+  "android.text": null,
+  "android.subText": "Chegada: 03:54",
+  "android.shortCriticalText": "80 m",
+  "android.ongoingActivityNoti.primaryInfo": "80 m",
+  "android.ongoingActivityNoti.secondaryInfo": "R. Exemplo",
+  "android.progress": 0,
+  "android.progressMax": 657661,
+  "android.largeIcon": "BITMAP 122x122 (seta)",
+  "android.ongoingActivityNoti.secondIcon": "BITMAP 180x180"
+}
