@@ -2,7 +2,7 @@ package io.github.sobrevia
 
 enum class Manobra(val seta: String) {
     ESQUERDA("←"), DIREITA("→"), LEVE_ESQUERDA("↖"), LEVE_DIREITA("↗"),
-    FRENTE("↑"), RETORNO("↓"), ROTATORIA("O"), DESTINO("*"), DESCONHECIDA("?")
+    FRENTE("↑"), RETORNO("↓"), ROTATORIA("O"), DESTINO("*"), PERIGO("!"), DESCONHECIDA("?")
 }
 
 data class Passo(
@@ -48,6 +48,9 @@ object ParserMaps {
         val direita = "à direita" in t
         val leve = tem("levemente", "leve ", "curva suave", "mantenha-se", "mantenha")
         return when {
+            tem("acidente", "obras", "polícia", "policial", "blitz", "objeto na", "veículo parado", "interditad", "bloquead",
+                "congestionamento", "lentidão", "buraco", "alagad", "perigo") &&
+                !tem("vire", "siga", "continue", "curva", "saída", "pegue", "mantenha", "retorno") -> Manobra.PERIGO
             tem("destino", "você chegou") -> Manobra.DESTINO
             tem("rotatória") -> Manobra.ROTATORIA
             tem("retorno", "meia-volta", "em u") && !tem("em um") -> Manobra.RETORNO

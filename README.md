@@ -42,7 +42,8 @@ O nome veio daí. **Sobrevida** é o tempo a mais que se ganha. **Via** é por o
 | Seta em tela cheia | A pulseira aceita a troca em 1 a 2 segundos; falta validar em movimento |
 | Avisos de texto | Funcionam, mas a letra é pequena |
 | Manter a tela da pulseira acesa | Em teste: é a principal dúvida do projeto |
-| Avisos de radar | No app, com testes automáticos; falta validar na rua. Pode avisar de um radar da pista contrária |
+| Radares, polícia rodoviária e pedágios | No app, sem internet; falta validar na rua. Pode avisar de um ponto da pista contrária |
+| Acidentes, obras e blitz | Só se o Maps escrever isso no aviso de navegação, o que ainda não vimos acontecer |
 | Waze | Fora da primeira versão |
 
 ## Como funciona
@@ -55,6 +56,10 @@ Google Maps ──notificação──▶ SobreVia (Android) ──Bluetooth─�
 
 O app lê a notificação de navegação que o Maps já mostra. A posição do GPS só é usada para achar radares à frente, dentro do celular. Não usa API paga, não grava rotas e não tem permissão de internet.
 
+**As telas:** longe da curva, "siga em frente" com a distância e a próxima manobra embaixo; perto, a curva em tamanho grande; na hora de virar, fundo amarelo. Perto de um radar, a placa com o limite, em fundo vermelho se você estiver acima dele. O app usa a velocidade do GPS para avisar mais cedo na estrada e compensar o tempo de envio da tela.
+
+**Sem internet:** os pontos de alerta estão dentro do app. A rota depende do Google Maps: baixe antes o mapa offline da região.
+
 ## Conteúdo
 
 | Pasta | O que tem |
@@ -62,7 +67,7 @@ O app lê a notificação de navegação que o Maps já mostra. A posição do G
 | [`app-android/`](app-android) | O aplicativo, em Kotlin |
 | [`bancada/`](bancada) | Ferramentas em Python para obter a chave e testar a pulseira pelo PC |
 | [`capturas/`](capturas) | Formato real da notificação do Maps, sem dados pessoais |
-| [`dados/`](dados) | Radares do Brasil |
+| [`dados/`](dados) | Radares, polícia rodoviária e pedágios do Brasil |
 | [`marca/`](marca) | Logo, ícone, cores e o gerador |
 | [`docs/`](docs) | Documentação |
 

@@ -54,6 +54,11 @@ A versão 0.5 conecta por Bluetooth, autentica, reconecta sozinha e avisa por fa
 ### 13. A seta gigante
 O app conectou e avisou, mas o texto era pequeno demais para o guidão. A saída foi trocar a **tela inteira**: o app desenha a seta, monta um mostrador de 126×294 pontos e envia. A pulseira aceitou oito telas seguidas, em 0,9 a 2 segundos cada.
 
+### 14. Avisar na hora certa
+As telas ganharam três fases (siga, curva, agora), e a velocidade do GPS passou a antecipar os avisos. Entraram 882 postos de polícia rodoviária e 501 pedágios, além dos radares.
+
+Um teste de reconexão achou duas falhas: o preparo da conexão podia rodar duas vezes, e uma tela podia se perder na fila. Corrigidas, a pulseira reconectou três vezes seguidas em cerca de um segundo.
+
 ## Próximos passos
 - [ ] Comparar notificação, chamada e música: tamanho da letra e tempo de tela acesa
 - [ ] Validar o app com uma rota em movimento

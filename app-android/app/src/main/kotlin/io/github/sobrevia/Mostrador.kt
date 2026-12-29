@@ -66,9 +66,26 @@ object Mostrador {
         ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putInt(b.size).putInt(crc(b)).array()
 }
 
+/** Quanto falta para a manobra. Em velocidade maior, cada fase comeca mais cedo. */
+enum class Fase {
+    LONGE, PERTO, AGORA;
+    companion object {
+        fun de(metros: Int?, velocidade: Float) = when {
+            metros == null -> PERTO
+            metros <= maxOf(30f, velocidade * 3) -> AGORA
+            metros <= maxOf(300f, velocidade * 20) -> PERTO
+            else -> LONGE
+        }
+    }
+}
+
 /** O que a tela cheia mostra. Com [radar], [limite] e a velocidade da placa. */
-data class Quadro(val manobra: Manobra, val metros: Int?, val radar: Boolean = false, val limite: Int? = null) {
-    val agora get() = !radar && metros != null && metros <= 30
+data class Quadro(val manobra: Manobra, val metros: Int?, val radar: Boolean = false, val limite: Int? = null,
+    val fase: Fase = Fase.de(metros, 0f), val excesso: Boolean = false,
+    val tipo: Tipo = Tipo.RADAR) {
+    val agora get() = !radar && fase == Fase.AGORA
+    /** Longe da curva: em cima "siga em frente"; embaixo, a distancia e a proxima manobra. */
+    val siga get() = !radar && fase == Fase.LONGE && manobra != Manobra.FRENTE
 
     fun numero(): String = when {
         metros == null -> ""

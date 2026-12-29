@@ -16,6 +16,7 @@ import android.location.LocationManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 
 /** Fica ligado durante a viagem: junta Maps + radares e manda para a pulseira. */
@@ -25,6 +26,8 @@ class Painel : Service() {
     private var radares: Radares? = null
     private var radar: RadarAFrente? = null
     private var radarEm = 0L
+    private var acordado: PowerManager.WakeLock? = null
+    private var velocidade = 0f
     private var testando = false
     private lateinit var decisor: Decisor
     private val modelo by lazy { assets.open("modelo.bin").use { it.readBytes() } }
@@ -51,6 +54,9 @@ class Painel : Service() {
             getSystemService(NotificationManager::class.java).notify(1, aviso(texto))
             if (ok) { decisor.reiniciar(); atualizar() }
         }.also { it.ligar() }
+        // Com o celular no bolso e a tela apagada, o Bluetooth precisa continuar. Limite: 14 horas.
+        acordado = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sobrevia:painel").apply { acquire(14 * 3_600_000L) }
         if (gps) ligarRadares()
         return START_NOT_STICKY
     }
@@ -59,7 +65,9 @@ class Painel : Service() {
         val lm = getSystemService(LocationManager::class.java)
         if (!lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) return
         Thread {
-            val r = assets.open("radares_br.csv").bufferedReader().useLines { Radares(it) }
+            val r = assets.open("radares_br.csv").bufferedReader().useLines { a ->
+                assets.open("alertas_br.csv").bufferedReader().useLines { b -> Radares(a, b) }
+            }
             h.post { radares = r }
         }.start()
         try {
@@ -70,7 +78,8 @@ class Painel : Service() {
     private val local = object : LocationListener {
         override fun onLocationChanged(l: Location) {
             // Parado ou muito devagar, o rumo do GPS nao e confiavel.
-            radar = if (l.hasBearing() && l.speed > 4f) radares?.aFrente(l.latitude, l.longitude, l.bearing) else null
+            radar = if (l.hasBearing() && l.speed > 4f) radares?.aFrente(l.latitude, l.longitude, l.bearing, l.speed) else null
+            velocidade = if (l.hasSpeed()) l.speed else 0f
             radarEm = SystemClock.elapsedRealtime()
             atualizar()
         }
@@ -80,13 +89,13 @@ class Painel : Service() {
 
     private fun atualizar() {
         if (testando) return
-        val r = radar.takeIf { SystemClock.elapsedRealtime() - radarEm < 5_000 }
-        executar(Estado.atual, r)
+        val recente = SystemClock.elapsedRealtime() - radarEm < 5_000
+        executar(Estado.atual, radar.takeIf { recente }, if (recente) velocidade else 0f)
     }
 
-    private fun executar(p: Passo?, r: RadarAFrente?) {
+    private fun executar(p: Passo?, r: RadarAFrente?, v: Float = 0f) {
         val b = pulseira?.takeIf { it.pronta } ?: return
-        when (val a = decisor.decidir(p, r, SystemClock.elapsedRealtime())) {
+        when (val a = decisor.decidir(p, r, SystemClock.elapsedRealtime(), v)) {
             is Acao.Mostrar -> {
                 Estado.quadro = a.quadro
                 when (decisor.modo) {
@@ -105,12 +114,14 @@ class Painel : Service() {
         if (testando) return
         testando = true
         decisor.reiniciar()
-        val roteiro = listOf(500, 300, 200, 100, 30)
-        fun passo(m: Int) = Passo("$m m", m, Manobra.ESQUERDA, "Vire à esquerda", "Rua Teste", "")
+        val roteiro = listOf(1200, 500, 300, 150, 30)
+        fun passo(m: Int) = Passo(if (m < 1000) "$m m" else "1,2 km", m, Manobra.ESQUERDA, "Vire à esquerda", "Rua Teste", "")
         roteiro.forEachIndexed { n, m -> h.postDelayed({ executar(passo(m), null) }, n * 5_000L) }
         val fim = roteiro.size * 5_000L
-        h.postDelayed({ executar(null, RadarAFrente(1, 300, 60)) }, fim)
-        h.postDelayed({ executar(null, null); testando = false; decisor.reiniciar(); atualizar() }, fim + 6_000)
+        h.postDelayed({ executar(null, RadarAFrente(1, 400, 40), 10f) }, fim)
+        h.postDelayed({ executar(null, RadarAFrente(2, 700, 80), 26f) }, fim + 5_000)
+        h.postDelayed({ executar(null, RadarAFrente(3, 900, null, Tipo.POLICIA), 26f) }, fim + 10_000)
+        h.postDelayed({ executar(null, null); testando = false; decisor.reiniciar(); atualizar() }, fim + 16_000)
     }
 
     private fun aviso(texto: String): Notification {
@@ -128,6 +139,7 @@ class Painel : Service() {
 
     override fun onDestroy() {
         h.removeCallbacksAndMessages(null)
+        acordado?.let { if (it.isHeld) it.release() }
         Estado.parar(aoPasso)
         getSystemService(LocationManager::class.java).removeUpdates(local)
         val p = pulseira

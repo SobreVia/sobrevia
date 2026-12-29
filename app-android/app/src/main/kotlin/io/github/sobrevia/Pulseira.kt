@@ -25,6 +25,8 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
     private var ligada = false
     private var ocupado = false
     private var falhas = 0
+    private var procurouServicos = false
+    private var preparou = false
     private val fila = ArrayDeque<Pair<UUID, ByteArray>>()
     private var proxima: ByteArray? = null
     private var mostrador: ByteArray? = null
@@ -60,7 +62,7 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
     }
 
     private fun fechar() {
-        pronta = false; ocupado = false; fila.clear(); proxima = null; mostrador = null; proximoMostrador = null; mtu = 23
+        pronta = false; ocupado = false; procurouServicos = false; preparou = false; fila.clear(); proxima = null; mostrador = null; proximoMostrador = null; mtu = 23
         gatt?.let { it.disconnect(); it.close() }
         gatt = null
     }
@@ -124,11 +126,17 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
 
     private fun car(id: UUID) = gatt?.services?.firstNotNullOfOrNull { it.getCharacteristic(id) }
 
-    private fun ouvir(id: UUID): Boolean {
-        val c = car(id) ?: return false
-        val d = c.getDescriptor(CCCD) ?: return false
-        gatt?.setCharacteristicNotification(c, true)
-        return gatt?.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothStatusCodes.SUCCESS
+    /** O Android recusa se outra operacao estiver em curso; por isso tenta algumas vezes. */
+    private fun ouvir(id: UUID, tentativas: Int = 8, falhou: () -> Unit) {
+        val g = gatt ?: return
+        val c = car(id) ?: return falhou()
+        val d = c.getDescriptor(CCCD) ?: return falhou()
+        g.setCharacteristicNotification(c, true)
+        val r = g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+        if (r == BluetoothStatusCodes.SUCCESS) return
+        Log.w("SobreVia", "ouvir $id: $r")
+        if (tentativas <= 1) falhou()
+        else h.postDelayed({ if (g === gatt) ouvir(id, tentativas - 1, falhou) }, 250)
     }
 
     private fun autenticar(valor: ByteArray): Boolean {
@@ -139,7 +147,7 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
 
     private fun escrever() {
         if (ocupado || !pronta) return
-        val parte = fila.firstOrNull() ?: proxima?.takeIf { mostrador == null }?.let { proxima = null; enfileirar(it); fila.first() } ?: return
+        val parte = fila.removeFirstOrNull() ?: proxima?.takeIf { mostrador == null }?.let { proxima = null; enfileirar(it); fila.removeFirst() } ?: return
         val c = car(parte.first) ?: return tentarDepois("Canal da pulseira ausente")
         val tipo = if (c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)
             BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
@@ -156,12 +164,19 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
     }
 
     private val retorno = object : BluetoothGattCallback() {
+        // O aviso de MTU pode chegar duas vezes (a pulseira tambem negocia).
+        private fun procurarServicos(g: BluetoothGatt) {
+            if (procurouServicos) return
+            procurouServicos = true
+            if (!g.discoverServices()) tentarDepois("Falha ao preparar a conexão")
+        }
+
         private fun noPrincipal(g: BluetoothGatt, acao: () -> Unit) { h.post { if (g === gatt) acao() } }
 
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, estado: Int) = noPrincipal(g) {
             if (estado == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                 aoMudar("Conectando…", false)
-                if (!g.requestMtu(247)) g.discoverServices()
+                if (!g.requestMtu(247)) procurarServicos(g)
             } else if (estado == BluetoothProfile.STATE_DISCONNECTED || status != 0) {
                 tentarDepois("Conexão perdida")
             }
@@ -169,11 +184,14 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
 
         override fun onMtuChanged(g: BluetoothGatt, novo: Int, status: Int) = noPrincipal(g) {
             if (status == BluetoothGatt.GATT_SUCCESS) mtu = novo
-            if (!pronta && g.services.isEmpty()) g.discoverServices()
+            procurarServicos(g)
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) = noPrincipal(g) {
-            if (!ouvir(AUTH)) tentarDepois("Pulseira incompatível")
+            if (preparou) return@noPrincipal
+            preparou = true
+            if (status != BluetoothGatt.GATT_SUCCESS || car(AUTH) == null) tentarDepois("A pulseira não mostrou seus serviços")
+            else ouvir(AUTH) { tentarDepois("Falha ao preparar a conexão") }
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) = noPrincipal(g) {
@@ -188,7 +206,7 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
                 2 -> if (v.size < 19 || !autenticar(Protocolo.responderDesafio(conf.chave, v))) tentarDepois("Falha ao autenticar")
                 3 -> if (v[2].toInt() == 1) {
                     g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
-                    if (!ouvir(CONTROLE)) liberar()
+                    ouvir(CONTROLE) { liberar() }
                 } else {
                     ligada = false
                     h.removeCallbacks(estourou)
@@ -203,7 +221,6 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
             if (mostrador == null) h.removeCallbacks(estourou) else vigiar(20_000)
             ocupado = false
             if (status != BluetoothGatt.GATT_SUCCESS) { tentarDepois("Falha no envio"); return@noPrincipal }
-            fila.removeFirstOrNull()
             escrever()
         }
     }
