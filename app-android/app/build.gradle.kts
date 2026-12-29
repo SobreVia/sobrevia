@@ -6,8 +6,8 @@ android {
         applicationId = "io.github.sobrevia"
         minSdk = 33
         targetSdk = 37
-        versionCode = 10
-        versionName = "0.10"
+        versionCode = 22
+        versionName = "0.22"
     }
 }
 // Os radares ficam em dados/, na raiz do projeto.

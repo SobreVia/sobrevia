@@ -14,7 +14,7 @@ Transforma uma **Xiaomi Mi Smart Band 5** em um painel de navegação para moto.
 > **Em desenvolvimento. Ainda não dá para usar na rua.** O app já tem o caminho completo, do Maps à pulseira, mas ele ainda não foi testado em uma viagem.
 
 <p align="center"><img src="marca/png/telas.png" width="680" alt="Telas da pulseira: setas de curva, retorno, rotatória, destino e radares, com a distância"></p>
-<p align="center"><i>As telas que o app desenha. Na hora de virar, o fundo fica amarelo.</i></p>
+<p align="center"><i>As telas que o app desenha. O fundo vermelho indica velocidade acima do limite.</i></p>
 
 > 🇺🇸 SobreVia turns an old Mi Band 5 into a motorcycle navigation display: it reads Google Maps turns on Android and draws them full screen on the band. Work in progress, Portuguese only for now.
 
@@ -39,9 +39,9 @@ O nome veio daí. **Sobrevida** é o tempo a mais que se ganha. **Via** é por o
 | Ler distância, instrução, rua e chegada do Google Maps | Lido de uma rota real (Galaxy S23 Ultra, Android 17, português) |
 | App Android com prévia na tela do celular | Compila e tem testes; falta validar em movimento |
 | Obter a chave da pulseira | Funciona com conta Google do Zepp Life |
-| Seta em tela cheia | A pulseira aceita a troca em 1 a 2 segundos; falta validar em movimento |
+| Seta grande com metros ao vivo | Funciona na pulseira em viagem simulada; falta validar em movimento |
 | Avisos de texto | Funcionam, mas a letra é pequena |
-| Manter a tela da pulseira acesa | Em teste: é a principal dúvida do projeto |
+| Manter a tela da pulseira acesa | Funciona na bancada, perto da curva ou o tempo todo; falta medir a bateria |
 | Radares, polícia rodoviária e pedágios | No app, sem internet; falta validar na rua. Pode avisar de um ponto da pista contrária |
 | Acidentes, obras e blitz | Só se o Maps escrever isso no aviso de navegação, o que ainda não vimos acontecer |
 | Waze | Fora da primeira versão |
@@ -56,7 +56,9 @@ Google Maps ──notificação──▶ SobreVia (Android) ──Bluetooth─�
 
 O app lê a notificação de navegação que o Maps já mostra. A posição do GPS só é usada para achar radares à frente, dentro do celular. Não usa API paga, não grava rotas e não tem permissão de internet.
 
-**As telas:** longe da curva, "siga em frente" com a distância e a próxima manobra embaixo; perto, a curva em tamanho grande; na hora de virar, fundo amarelo. Perto de um radar, a placa com o limite, em fundo vermelho se você estiver acima dele. O app usa a velocidade do GPS para avisar mais cedo na estrada e compensar o tempo de envio da tela.
+**As telas:** longe da curva, "siga em frente" com a distância e a próxima manobra; perto, a curva em tamanho grande. Perto de um radar, a placa com o limite, em fundo vermelho se você estiver acima dele. A velocidade do GPS antecipa os avisos na estrada.
+
+**O truque:** enviar uma imagem leva 1 segundo e mostra "sincronizando". Por isso o desenho vai uma vez só, e os metros são o *relógio* da pulseira: 11h35 vira "350 m". Uma chamada de 0,15 segundo acende a tela e atualiza o número. No fim da viagem, o app deixa um relógio comum com a hora certa. Detalhes em [docs/PAINEL.md](docs/PAINEL.md).
 
 **Sem internet:** os pontos de alerta estão dentro do app. A rota depende do Google Maps: baixe antes o mapa offline da região.
 
@@ -77,10 +79,11 @@ O app lê a notificação de navegação que o Maps já mostra. A posição do G
 2. [Testar a pulseira pelo PC](bancada/README.md)
 3. [Compilar o app](docs/COMPILAR.md)
 
-Quer ajudar? Veja [como contribuir](CONTRIBUTING.md). Para entender as decisões: [diário do projeto](docs/DIARIO.md) e [pesquisa técnica](docs/PESQUISA.md).
+Quer ajudar? Veja [como contribuir](CONTRIBUTING.md). Para entender as decisões: [diário do projeto](docs/DIARIO.md), [como o painel funciona](docs/PAINEL.md) e [pesquisa técnica](docs/PESQUISA.md).
 
 ## Segurança
 
+- Durante a viagem o relógio da pulseira fica errado de propósito, o que bagunça o histórico de passos e sono do período. Desligue o painel pelo botão para a hora voltar.
 - Monte e ajuste tudo com a moto parada. Na rua, só olhe de relance.
 - Os radares vêm de um mapa colaborativo: podem faltar, estar desatualizados ou valer para o outro sentido. Respeite a sinalização.
 - A chave da pulseira dá controle sobre ela. Trate-a como uma senha.

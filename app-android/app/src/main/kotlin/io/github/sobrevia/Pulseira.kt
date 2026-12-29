@@ -40,8 +40,19 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
         ligada = false
         h.removeCallbacksAndMessages(null)
         fechar()
-        aoMudar("Desligado", false)
+        if (!mudo) aoMudar("Desligado", false)
     }
+
+    /** Deixa o relogio comum na pulseira, com a hora certa, e so entao desconecta. */
+    fun encerrar(relogio: ByteArray) {
+        mudo = true
+        enfileirar(Protocolo.fimChamada())
+        if (mostrador == null) enviarHora(java.time.ZonedDateTime.now())
+        enviarMostrador(relogio)
+        acertarRelogio(java.time.ZonedDateTime.now())
+        h.postDelayed({ desligar() }, 6_000)
+    }
+    private var mudo = false
 
     /** Se ainda houver um envio em curso, so a mensagem mais nova fica esperando. */
     fun enviar(dados: ByteArray) {
@@ -62,7 +73,7 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
     }
 
     private fun fechar() {
-        pronta = false; ocupado = false; procurouServicos = false; preparou = false; fila.clear(); proxima = null; mostrador = null; proximoMostrador = null; mtu = 23
+        pronta = false; ocupado = false; procurouServicos = false; preparou = false; fila.clear(); proxima = null; mostrador = null; proximoMostrador = null; horaPendente = null; mtu = 23
         gatt?.let { it.disconnect(); it.close() }
         gatt = null
     }
@@ -75,6 +86,7 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
         fechar()
         if (!ligada) return
         falhas++
+        if (mudo) return desligar()
         aoMudar("$motivo. Tentando de novo…", false)
         h.removeCallbacks(reconectar)
         h.postDelayed(reconectar, minOf(2_000L * falhas, 15_000L))
@@ -94,10 +106,41 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
     }
     private var inicioEnvio = 0L
 
+    fun acertarRelogio(t: java.time.ZonedDateTime) {
+        // Durante o envio de uma imagem, espera: so vale a hora mais nova, e so depois dela pronta.
+        if (mostrador != null) { horaPendente = t; return }
+        Log.i("SobreVia", "relogio %02d:%02d".format(t.hour, t.minute))
+        enviarHora(t)
+    }
+    private var horaPendente: java.time.ZonedDateTime? = null
+
+    private fun enviarHora(t: java.time.ZonedDateTime) = direto(RELOGIO, byteArrayOf(
+        t.year.toByte(), (t.year shr 8).toByte(), t.monthValue.toByte(), t.dayOfMonth.toByte(), t.hour.toByte(),
+        t.minute.toByte(), t.second.toByte(), t.dayOfWeek.value.toByte(), 0, 0, (t.offset.totalSeconds / 900).toByte()))
+
+    /** Chamada rapidissima: acende a tela por 10 s e, ao sumir, faz a pulseira redesenhar os numeros. */
+    fun acender(texto: String, ms: Long = 150) {
+        if (!pronta) return
+        enfileirar(Protocolo.chamada(texto)); escrever()
+        h.postDelayed({ if (pronta) { enfileirar(Protocolo.fimChamada()); escrever() } }, ms)
+    }
+
+    private fun direto(id: UUID, v: ByteArray) {
+        if (!pronta || car(id) == null) { Log.w("SobreVia", "sem $id"); return }
+        fila.add(id to v)
+        escrever()
+    }
+
     private fun respostaMostrador(v: ByteArray) {
         val b = mostrador ?: return
         if (v.size < 3 || v[0] != 0x10.toByte()) return
-        if (v[2].toInt() != 1) { Log.w("SobreVia", "mostrador recusado: ${v.joinToString(" ") { "%02x".format(it) }}"); return fimMostrador() }
+        if (v[2].toInt() != 1) { Log.w("SobreVia", "mostrador recusado: ${v.joinToString(" ") { "%02x".format(it) }}")
+            // Recusa passageira (por exemplo, logo depois de outra imagem): tenta de novo, se nao houver uma mais nova.
+            val repetir = recusas < 3 && proximoMostrador == null
+            fimMostrador(liberarHora = !repetir)
+            if (repetir) { recusas++; h.postDelayed({ if (mostrador == null) enviarMostrador(b) }, 1_500) }
+            return
+        }
         when (v[1].toInt()) {
             1 -> {
                 fila.add(CONTROLE to byteArrayOf(3, 1))
@@ -111,17 +154,21 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
                 }
             }
             3 -> fila.add(CONTROLE to byteArrayOf(4))
-            4 -> { Log.i("SobreVia", "mostrador em ${SystemClock.elapsedRealtime() - inicioEnvio} ms, mtu $mtu"); return fimMostrador() }
+            4 -> { Log.i("SobreVia", "mostrador em ${SystemClock.elapsedRealtime() - inicioEnvio} ms, mtu $mtu"); recusas = 0; return fimMostrador() }
         }
         vigiar(20_000)
         escrever()
     }
 
-    private fun fimMostrador() {
+    private var recusas = 0
+
+    private fun fimMostrador(liberarHora: Boolean = true) {
         h.removeCallbacks(estourou)
         mostrador = null
-        fila.clear()
-        proximoMostrador?.let { proximoMostrador = null; enviarMostrador(it) } ?: escrever()
+        fila.removeAll { it.first == CONFIG || it.first == CONTROLE || it.first == DADOS }
+        proximoMostrador?.let { proximoMostrador = null; enviarMostrador(it); return }
+        if (liberarHora) horaPendente?.let { horaPendente = null; h.postDelayed({ if (pronta) acertarRelogio(if (mudo) java.time.ZonedDateTime.now() else it) }, 700) }
+        escrever()
     }
 
     private fun car(id: UUID) = gatt?.services?.firstNotNullOfOrNull { it.getCharacteristic(id) }
@@ -148,6 +195,7 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
     private fun escrever() {
         if (ocupado || !pronta) return
         val parte = fila.removeFirstOrNull() ?: proxima?.takeIf { mostrador == null }?.let { proxima = null; enfileirar(it); fila.removeFirst() } ?: return
+        if (parte.first == RELOGIO) Log.d("SobreVia", "hora na fila -> escrita")
         val c = car(parte.first) ?: return tentarDepois("Canal da pulseira ausente")
         val tipo = if (c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)
             BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
@@ -220,6 +268,7 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
             if (c.uuid == AUTH) return@noPrincipal
             if (mostrador == null) h.removeCallbacks(estourou) else vigiar(20_000)
             ocupado = false
+            if (c.uuid == RELOGIO) Log.d("SobreVia", "hora escrita, status $status")
             if (status != BluetoothGatt.GATT_SUCCESS) { tentarDepois("Falha no envio"); return@noPrincipal }
             escrever()
         }
@@ -229,6 +278,7 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
         private fun h16(s: String) = UUID.fromString("0000$s-0000-1000-8000-00805f9b34fb")
         private fun huami(s: String) = UUID.fromString("0000$s-0000-3512-2118-0009af100700")
         private val CCCD = h16("2902")
+        private val RELOGIO = h16("2a2b")
         private val AUTH = huami("0009")
         private val CHUNK = huami("0020")
         private val CONFIG = huami("0003")

@@ -31,6 +31,7 @@ class TelaPrincipal : Activity() {
     private lateinit var ligar: Button
     private lateinit var testar: Button
     private lateinit var modo: Button
+    private lateinit var tela: Button
     private val aoMudar: () -> Unit = { mostrar() }
 
     override fun onCreate(estado: Bundle?) {
@@ -71,6 +72,11 @@ class TelaPrincipal : Activity() {
             if (ligado()) startService(Intent(this, Painel::class.java))
             mostrar()
         }
+        tela = botao("") {
+            Painel.mudarTela(this, !Painel.sempreAcesa(this))
+            if (ligado()) startService(Intent(this, Painel::class.java))
+            mostrar()
+        }
         setContentView(ScrollView(this).apply {
             isFillViewport = true; setBackgroundColor(getColor(R.color.asfalto)); addView(caixa)
         })
@@ -108,6 +114,8 @@ class TelaPrincipal : Activity() {
         listOf(ligar, modo).forEach { ver(it, configurada) }
         ver(testar, Estado.conectada)
         ligar.text = if (ligado()) "Desligar painel" else "Ligar painel"
+        ver(tela, configurada && Painel.modo(this) == Modo.SETA)
+        tela.text = if (Painel.sempreAcesa(this)) "Tela: sempre acesa" else "Tela: acesa perto da curva"
         modo.text = "Modo: ${Painel.modo(this).nome}"
         previa.text = p?.texto() ?: "SobreVia"
         situacao.text = Estado.texto

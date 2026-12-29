@@ -30,34 +30,6 @@ class NucleoTest {
         assertNotNull(d.decidir(passo(1000, "R. C"), null, 0))
     }
 
-    @Test fun setaCompensaAtrasoEVelocidade() {
-        fun q(d: Decisor, m: Int, v: Float) = (d.decidir(passo(m), null, 0, v) as Acao.Mostrar?)?.quadro
-        val d = Decisor(Modo.SETA)
-        assertEquals(Quadro(Manobra.DIREITA, 5000, fase = Fase.LONGE), q(d, 5000, 0f))
-        assertNull(q(d, 4900, 0f)?.takeIf { false } ?: d.decidir(passo(4800), null, 0))
-        // A 20 m/s, 430 m lidos viram 400 na tela, e a curva ja aparece grande.
-        assertEquals(Quadro(Manobra.DIREITA, 400, fase = Fase.PERTO), q(d, 430, 20f))
-        assertEquals(Fase.AGORA, q(d, 88, 20f)!!.fase)
-        assertEquals(0, q(Decisor(Modo.SETA), 10, 20f)!!.metros)
-        assertTrue(Quadro(Manobra.DIREITA, 1200).siga)
-        assertFalse(Quadro(Manobra.FRENTE, 1200).siga)
-    }
-
-    @Test fun radarComVelocidade() {
-        fun q(d: Decisor, p: Passo?, r: RadarAFrente, v: Float) = (d.decidir(p, r, 0, v) as Acao.Mostrar?)?.quadro
-        val d = Decisor(Modo.SETA)
-        assertFalse(q(d, null, RadarAFrente(1, 700, 80), 22f)!!.excesso) // 79 km/h
-        assertTrue("passou do limite: atualiza na hora", q(d, null, RadarAFrente(1, 690, 80), 25f)!!.excesso)
-        assertNull("sem piscar", d.decidir(null, RadarAFrente(1, 685, 80), 0, 22.6f))
-        assertFalse(q(Decisor(Modo.SETA), null, RadarAFrente(1, 500, null), 40f)!!.excesso)
-        assertFalse("curva na hora ganha", q(Decisor(Modo.SETA), passo(60), RadarAFrente(1, 50, 60), 16f)!!.radar)
-        val r = Radares(sequenceOf("c", "7,-26.0000,-48.0000,100,", "8,-20.0,-48.0,5,"))
-        val sul = -26.0 - 900 / Radares.METROS_GRAU
-        assertNull("devagar avisa mais perto", r.aFrente(sul, -48.0, 0f, 12f))
-        assertEquals("rapido avisa antes", 100, r.aFrente(sul, -48.0, 0f, 30f)!!.limite)
-        assertNull("limite absurdo vira !", r.aFrente(-20.001, -48.0, 0f)!!.limite)
-    }
-
     @Test fun policiaPedagioEPerigo() {
         val r = Radares(sequenceOf("c"), sequenceOf("c", "1,-26.0,-48.0,policia", "2,-20.0,-48.0,pedagio"))
         assertEquals(Tipo.POLICIA, r.aFrente(-26.002, -48.0, 0f)!!.tipo)
@@ -66,7 +38,7 @@ class NucleoTest {
         assertEquals("POLÍCIA", m.titulo)
         assertEquals(Manobra.PERIGO, ParserMaps.manobra("Acidente à frente"))
         assertEquals(Manobra.DIREITA, ParserMaps.manobra("Vire à direita na R. das Obras Sociais"))
-        val d = Decisor(Modo.SETA)
+        val d = Decisor(Modo.AVISO)
         assertNotNull(d.decidir(null, RadarAFrente(1, 250, 60), 0))
         assertNull("vizinho igual nao repete", d.decidir(null, RadarAFrente(2, 245, 60), 0))
         assertNotNull("outro radar adiante", d.decidir(null, RadarAFrente(3, 590, 60), 0))
@@ -85,7 +57,7 @@ class NucleoTest {
 
     @Test fun radarMaisPertoTemPrioridade() {
         val d = Decisor(Modo.AVISO)
-        assertEquals(Acao.Mostrar("RADAR 60", "300 m", Quadro(Manobra.FRENTE, 298, true, 60, Fase.PERTO)), d.decidir(passo(800), RadarAFrente(1, 298, 60), 0))
+        assertEquals(Acao.Mostrar("RADAR 60", "300 m"), d.decidir(passo(800), RadarAFrente(1, 298, 60), 0))
         assertEquals("→ 800 m", (d.decidir(passo(800), null, 1) as Acao.Mostrar).titulo)
         assertEquals("→ 200 m", (d.decidir(passo(200), RadarAFrente(1, 400, 60), 2) as Acao.Mostrar).titulo)
         assertEquals("RADAR", (d.decidir(null, RadarAFrente(2, 90, null), 3) as Acao.Mostrar).titulo)
@@ -108,29 +80,98 @@ class NucleoTest {
 
     private fun raiz(c: String) = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, c) }.first { it.exists() }
 
-    @Test fun mostradorRefazOModeloIgual() {
-        val m = raiz("app-android/app/src/main/assets/modelo.bin").readBytes()
+    private val modelo get() = raiz("app-android/app/src/main/assets/modelo.bin").readBytes()
+
+    @Test fun mostradorSoMudaOQueDeve() {
+        val m = modelo
         val pontos = ByteArray(126 * 294) { i -> (m[0x120 + i / 126 * 32 + i % 126 / 4].toInt() shr (6 - 2 * (i % 126 % 4)) and 3).toByte() }
         val cores = intArrayOf(0, 0x005029, 0x00E676, 0x80F2BA)
-        assertArrayEquals(m, Mostrador.montar(m, pontos, cores, apagarRelogio = false))
-        val novo = Mostrador.montar(m, pontos, cores)
+        assertArrayEquals("refaz o modelo igual", m, Mostrador.montar(m, pontos, cores))
+        val pecas = List(20) { n -> ByteArray(42 * 60) { if (it == n) 2 else 0 } }
+        val novo = Mostrador.montar(m, pontos, cores, pecas)
         assertEquals(m.size, novo.size)
-        assertArrayEquals("estrutura intacta", m.copyOfRange(22, 0x25E0), novo.copyOfRange(22, 0x25E0))
+        assertArrayEquals("cabecalho", m.copyOfRange(22, 0x71), novo.copyOfRange(22, 0x71))
+        assertArrayEquals("tabela de imagens", m.copyOfRange(0xA8, 0x25E0), novo.copyOfRange(0xA8, 0x25E0))
+        // Parametros: percorre os campos e confere que os tamanhos fecham em 55 bytes.
+        var o = 0x71; val campos = mutableListOf<Int>()
+        while (o < 0xA8) { campos += novo[o].toInt(); o += if (novo[o].toInt() and 7 == 2) 2 + novo[o + 1] else 2 }
+        assertEquals(0xA8, o); assertEquals(listOf(0x0A, 0x12, 0x2A, 0x58), campos)
+        for (n in 0 until 20) {
+            val k = 0x25E0 + n * 688
+            assertEquals("424d64002a003c000b0002000300", novo.copyOfRange(k, k + 14).hex())
+            assertEquals(2, novo[k + 28 + n / 4].toInt() shr (6 - 2 * (n % 4)) and 3)
+        }
         assertEquals("0108" + "6c5c0000", Mostrador.pacoteInicio(novo).hex().take(12))
-        assertEquals("390000ffffff", Mostrador.pacoteConfig(novo).hex().take(12))
+    }
+
+    @Test fun relogioViraDistancia() {
+        fun r(m: Int) = Quadro(Manobra.DIREITA, m).relogio()
+        assertEquals(Comando.Relogio(11, 35), r(352))
+        assertEquals(Comando.Relogio(11, 0), r(0))
+        assertEquals(Comando.Relogio(11, 59), r(594))
+        assertEquals(Comando.Relogio(22, 1), r(600))
+        assertEquals(Comando.Relogio(22, 59), r(59_499))
+        assertNull(r(60_000))
+    }
+
+    @Test fun viagemUsaPoucasImagensEManteAcesa() {
+        val p = PainelVivo()
+        val tudo = (0..60).map { s -> s to p.decidir(passo(1200 - s * 20), null, 100_000L + s * 1000, 20f) }
+        assertEquals("siga e curva", 2, tudo.sumOf { (_, c) -> c.count { it is Comando.Imagem } })
+        val luz = tudo.filter { (_, c) -> c.any { it is Comando.Imagem || it is Comando.Acender } }.map { it.first }
+        assertTrue("$luz", luz.first() == 0 && luz.zipWithNext().all { (a, b) -> b - a <= 10 } && luz.last() >= 51)
+        val horas = tudo.filter { (_, c) -> c.any { it is Comando.Relogio } }.map { it.first }.filter { it > 35 }
+        assertTrue("metros ao vivo $horas", horas.zipWithNext().all { (a, b) -> b - a in 1..3 } && horas.last() >= 57)
+        val toques = tudo.filter { (s, c) -> s >= 44 && c.any { it is Comando.Acender } }
+        assertTrue("numero novo antes de cada toque", toques.size >= 5 && toques.all { (_, c) -> c.first() is Comando.Relogio && c.last() is Comando.Acender })
+        assertTrue("imagem ja nasce com o numero", tudo[0].second.first() is Comando.Relogio && tudo[0].second.last() is Comando.Imagem)
+        // Mesma manobra em outra rua: so numeros e luz.
+        val c = p.decidir(passo(250, "R. B"), null, 170_000, 0f)
+        assertTrue(c.none { it is Comando.Imagem } && c.any { it is Comando.Acender })
+        // Reta longa: apaga. "Sempre acesa": segura.
+        val q = PainelVivo()
+        q.decidir(passo(9000), null, 100_000, 25f)
+        assertTrue((1..30).none { s -> q.decidir(passo(9000 - s * 25), null, 100_000L + s * 1000, 25f).any { it is Comando.Acender } })
+        q.sempreAcesa = true
+        assertTrue(q.decidir(passo(8200), null, 131_000, 25f).any { it is Comando.Acender })
+        // Parado ha mais de um minuto: deixa apagar.
+        val z = PainelVivo()
+        z.decidir(passo(200), null, 100_000)
+        assertTrue(z.decidir(passo(200), null, 110_000).any { it is Comando.Acender })
+        assertTrue(z.decidir(passo(200), null, 165_000).none { it is Comando.Acender })
+    }
+
+    @Test fun fimDaViagemVoltaAoRelogio() {
+        val p = PainelVivo()
+        assertTrue("sem viagem, nao mexe", p.decidir(null, null, 100_000).isEmpty())
+        p.decidir(passo(200), null, 101_000)
+        assertTrue("espera um pouco", p.decidir(null, null, 120_000).isEmpty())
+        assertEquals(listOf(Comando.Encerrar), p.decidir(null, null, 132_000))
+        assertTrue("uma vez so", p.decidir(null, null, 170_000).isEmpty())
+        val pecas = List(20) { ByteArray(42 * 60) }
+        val r = Mostrador.montar(modelo, ByteArray(126 * 294), IntArray(4), pecas, relogio = true)
+        assertEquals("0a14" + "0a080815102218" + "0b200a", r.copyOfRange(0x71, 0x7D).hex())
+        assertArrayEquals(modelo.copyOfRange(0xA8, 0x100), r.copyOfRange(0xA8, 0x100))
+    }
+
+    @Test fun radarNoPainelVivo() {
+        val p = PainelVivo()
+        fun img(c: List<Comando>) = c.filterIsInstance<Comando.Imagem>().singleOrNull()?.quadro
+        assertFalse(img(p.decidir(passo(3000), RadarAFrente(1, 700, 80), 0, 22f))!!.excesso)
+        assertTrue(img(p.decidir(passo(2980), RadarAFrente(1, 680, 80), 1000, 25f))!!.excesso)
+        assertNull("nao fica trocando", img(p.decidir(passo(2960), RadarAFrente(1, 660, 80), 2000, 20f)))
+        assertFalse("depois do radar volta a rota", img(p.decidir(passo(2200), null, 9000, 20f))!!.radar)
+        assertFalse("na hora de virar, a curva", img(PainelVivo().decidir(passo(60), RadarAFrente(1, 50, 60), 0, 16f))!!.radar)
+        val r = Radares(sequenceOf("c", "7,-26.0000,-48.0000,100,", "8,-20.0,-48.0,5,"))
+        val sul = -26.0 - 900 / Radares.METROS_GRAU
+        assertNull("devagar avisa mais perto", r.aFrente(sul, -48.0, 0f, 12f))
+        assertEquals("rapido avisa antes", 100, r.aFrente(sul, -48.0, 0f, 30f)!!.limite)
+        assertNull("limite absurdo", r.aFrente(-20.001, -48.0, 0f)!!.limite)
     }
 
     @Test fun mostradorRecusaOutrosArquivos() {
         assertThrows(IllegalArgumentException::class.java) { Mostrador.pacoteInicio(ByteArray(500)) }
         assertThrows(IllegalArgumentException::class.java) { Mostrador.pacoteInicio("HMDX".toByteArray() + ByteArray(500) { 1 }) }
-    }
-
-    @Test fun quadro() {
-        assertEquals("480", Quadro(Manobra.DIREITA, 482).numero())
-        assertEquals("1,2 km", Quadro(Manobra.DIREITA, 1250).run { numero() + " " + unidade() })
-        assertEquals("12", Quadro(Manobra.DIREITA, 12300).numero())
-        assertTrue(Quadro(Manobra.DIREITA, 30).agora)
-        assertFalse(Quadro(Manobra.DIREITA, 30, radar = true).agora)
     }
 
     @Test fun config() {

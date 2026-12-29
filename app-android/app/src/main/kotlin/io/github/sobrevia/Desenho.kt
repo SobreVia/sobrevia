@@ -8,7 +8,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 
-/** Desenha a tela cheia da pulseira: seta enorme e distancia embaixo. */
+/** Desenha a tela da pulseira: distancia em cima e a seta enorme. */
 object Desenho {
     private const val PRETO = 0x000000
     private const val AMARELO = 0xFFC20E
@@ -16,33 +16,90 @@ object Desenho {
     private const val VERMELHO = 0xE3000F
     private const val AZUL = 0x1E6BFF
     private const val L = Mostrador.LARGURA.toFloat()
-    private const val A = Mostrador.ALTURA.toFloat()
 
     private fun cores(q: Quadro) = if (q.radar && q.tipo == Tipo.POLICIA) intArrayOf(PRETO, AZUL, BRANCO, 0x808080)
         else if (q.radar && q.tipo == Tipo.RADAR) intArrayOf(PRETO, VERMELHO, BRANCO, 0x808080)
         else intArrayOf(PRETO, AMARELO, BRANCO, 0x806107)
 
-    fun imagem(q: Quadro): Bitmap {
+    /** Fundo: em cima fica o espaco da distancia, que vem pelo relogio. */
+    private fun fundo(q: Quadro): Bitmap {
         val bmp = Bitmap.createBitmap(Mostrador.LARGURA, Mostrador.ALTURA, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        // Na hora de virar a tela inverte: fundo amarelo, seta preta.
-        c.drawColor(opaca(if (q.agora) AMARELO else if (q.excesso) VERMELHO else PRETO))
-        if (q.radar) radar(c, q) else if (q.siga) siga(c, q) else {
-            c.save()
-            if (q.agora) c.translate(0f, 52f)
-            manobra(c, q.manobra, opaca(if (q.agora) PRETO else AMARELO))
-            c.restore()
-            if (!q.agora) distancia(c, q, 256f)
+        c.drawColor(opaca(if (q.excesso) VERMELHO else PRETO))
+        if (q.metros != null && !q.vivo) texto(c, "${q.metros / 1000} km", 56f, 60f, opaca(BRANCO))
+        if (q.radar) radar(c, q) else if (q.siga) {
+            c.save(); c.translate(L * 0.23f, 82f); c.scale(0.54f, 0.54f)
+            manobra(c, Manobra.FRENTE, opaca(BRANCO)); c.restore()
+            c.save(); c.translate(L * 0.21f, 186f); c.scale(0.58f, 0.58f)
+            manobra(c, q.manobra, opaca(AMARELO)); c.restore()
+        } else {
+            c.save(); c.translate(0f, 100f)
+            manobra(c, q.manobra, opaca(AMARELO)); c.restore()
         }
         return bmp
     }
 
-    fun mostrador(modelo: ByteArray, q: Quadro): ByteArray {
-        val bmp = imagem(q)
+    private fun peca(t: String, base: Float, tamanho: Float): Bitmap {
+        val bmp = Bitmap.createBitmap(Mostrador.PECA_L, Mostrador.PECA_A, Bitmap.Config.ARGB_8888)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textAlign = Paint.Align.CENTER; textSize = tamanho
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        }
+        val w = p.measureText(t)
+        if (w > Mostrador.PECA_L - 1) p.textSize = tamanho * (Mostrador.PECA_L - 1) / w
+        Canvas(bmp).drawText(t, Mostrador.PECA_L / 2f, base, p)
+        return bmp
+    }
+
+    /** Na ordem de Mostrador.POSICOES. */
+    private val pecas by lazy {
+        listOf("", "1", "2", "3", "4", "5", "0").map { peca(it, 57f, 80f) } + peca("km", 57f, 40f) +
+            peca("m", 56f, 32f) + peca("", 0f, 1f) + (0..9).map { peca("$it", 57f, 80f) }
+    }
+    private val pontosPecas by lazy {
+        pecas.map { b ->
+            val px = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+            ByteArray(px.size) { val a = Color.alpha(px[it]); if (a > 170) 2 else if (a > 80) 1 else 0 }
+        }
+    }
+
+    /** Como vai aparecer na pulseira, com a distancia. */
+    fun imagem(q: Quadro): Bitmap = fundo(q).also { bmp ->
+        val r = q.relogio() ?: return@also
+        Canvas(bmp).run {
+            fun por(n: Int, x: Int, y: Int) = drawBitmap(pecas[n - 1], x.toFloat(), y.toFloat(), null)
+            por(6 + r.hora / 10, Mostrador.X_FINAL, 0); por(8 + r.hora % 10, Mostrador.X_FINAL, Mostrador.Y_UNIDADE)
+            por(1 + r.minuto / 10, 0, 0); por(11 + r.minuto % 10, Mostrador.PECA_L, 0)
+        }
+    }
+
+    private fun fundoRelogio(): Bitmap {
+        val bmp = Bitmap.createBitmap(Mostrador.LARGURA, Mostrador.ALTURA, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(opaca(PRETO))
+        c.save(); c.translate(L * 0.35f, 184f); c.scale(0.3f, 0.3f)
+        manobra(c, Manobra.DIREITA, opaca(AMARELO)); c.restore()
+        texto(c, "SobreVia", 270f, 26f, opaca(AMARELO))
+        return bmp
+    }
+
+    /** Relogio comum que fica na pulseira quando a viagem acaba. */
+    fun relogio(modelo: ByteArray) = codificar(modelo, fundoRelogio(), cores(Quadro(Manobra.DIREITA, 0)), true)
+
+    fun imagemRelogio(hora: Int, minuto: Int): Bitmap = fundoRelogio().also { bmp ->
+        Canvas(bmp).run {
+            fun por(n: Int, x: Int, y: Int) = drawBitmap(pecas[10 + n], (Mostrador.X_RELOGIO + x).toFloat(), y.toFloat(), null)
+            por(hora / 10, 0, Mostrador.Y_HORA); por(hora % 10, Mostrador.PECA_L, Mostrador.Y_HORA)
+            por(minuto / 10, 0, Mostrador.Y_MINUTO); por(minuto % 10, Mostrador.PECA_L, Mostrador.Y_MINUTO)
+        }
+    }
+
+    fun mostrador(modelo: ByteArray, q: Quadro) = codificar(modelo, fundo(q), cores(q), false)
+
+    private fun codificar(modelo: ByteArray, bmp: Bitmap, cores: IntArray, relogio: Boolean): ByteArray {
         val px = IntArray(Mostrador.LARGURA * Mostrador.ALTURA)
         bmp.getPixels(px, 0, Mostrador.LARGURA, 0, 0, Mostrador.LARGURA, Mostrador.ALTURA)
-        val cores = cores(q)
-        return Mostrador.montar(modelo, ByteArray(px.size) { proxima(px[it], cores) }, cores)
+        return Mostrador.montar(modelo, ByteArray(px.size) { proxima(px[it], cores) }, cores, pontosPecas, relogio)
     }
 
     private fun proxima(p: Int, cores: IntArray): Byte = cores.indices.minByOrNull {
@@ -63,54 +120,40 @@ object Desenho {
         c.drawText(t, L / 2, base, p)
     }
 
-    private fun distancia(c: Canvas, q: Quadro, base: Float) {
-        texto(c, q.numero(), base, 82f, opaca(BRANCO))
-        texto(c, q.unidade(), base + 32, 34f, opaca(BRANCO))
-    }
-
-    private fun siga(c: Canvas, q: Quadro) {
-        c.save()
-        c.translate(L * 0.06f, 0f); c.scale(0.88f, 0.88f)
-        manobra(c, Manobra.FRENTE, opaca(BRANCO))
-        c.restore()
-        texto(c, "${q.numero()} ${q.unidade()}", 212f, 50f, opaca(BRANCO))
-        c.save()
-        c.translate(L * 0.3f, 221f); c.scale(0.4f, 0.38f)
-        manobra(c, q.manobra, opaca(AMARELO))
-        c.restore()
-    }
-
     private fun radar(c: Canvas, q: Quadro) {
-        if (q.tipo != Tipo.RADAR) {
-            texto(c, q.tipo.titulo, 34f, 40f, opaca(BRANCO))
-            val policia = q.tipo == Tipo.POLICIA
-            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = opaca(if (policia) AZUL else AMARELO) }
-            c.drawPath(Path().apply {
-                if (policia) { // escudo
-                    moveTo(L / 2, 46f); lineTo(118f, 64f); lineTo(118f, 108f)
-                    quadTo(114f, 150f, L / 2, 172f); quadTo(12f, 150f, 8f, 108f); lineTo(8f, 64f)
-                } else { moveTo(L / 2, 46f); lineTo(125f, 109f); lineTo(L / 2, 172f); lineTo(1f, 109f) }
-                close()
-            }, p)
-            if (policia) c.drawPath(Path().apply {
-                for (i in 0..9) {
-                    val r = if (i % 2 == 0) 40.0 else 16.0
-                    val a = Math.PI * i / 5
-                    val x = (L / 2 + r * Math.sin(a)).toFloat(); val y = (108 - r * Math.cos(a)).toFloat()
-                    if (i == 0) moveTo(x, y) else lineTo(x, y)
-                }
-                close()
-            }, p.apply { color = opaca(BRANCO) })
-            else texto(c, "$", 135f, 74f, opaca(PRETO))
-            return distancia(c, q, 256f)
-        }
-        // Acima do limite: fundo vermelho.
-        texto(c, "RADAR", 34f, 40f, opaca(BRANCO))
+        texto(c, q.tipo.titulo, 288f, 36f, opaca(BRANCO))
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.color = opaca(if (q.excesso) PRETO else VERMELHO); c.drawCircle(L / 2, 108f, 61f, p)
-        p.color = opaca(BRANCO); c.drawCircle(L / 2, 108f, 46f, p)
-        texto(c, q.limite?.toString() ?: "!", 131f, 66f, opaca(PRETO), 82f)
-        distancia(c, q, 256f)
+        c.save(); c.translate(0f, 66f)
+        when (q.tipo) {
+            Tipo.RADAR -> { // acima do limite, o fundo ja e vermelho
+                p.color = opaca(if (q.excesso) PRETO else VERMELHO); c.drawCircle(L / 2, 114f, 61f, p)
+                p.color = opaca(BRANCO); c.drawCircle(L / 2, 114f, 46f, p)
+                texto(c, q.limite?.toString() ?: "!", 137f, 66f, opaca(PRETO), 82f)
+            }
+            Tipo.POLICIA -> {
+                p.color = opaca(AZUL)
+                c.drawPath(Path().apply {
+                    moveTo(L / 2, 46f); lineTo(118f, 64f); lineTo(118f, 108f)
+                    quadTo(114f, 150f, L / 2, 172f); quadTo(12f, 150f, 8f, 108f); lineTo(8f, 64f); close()
+                }, p)
+                p.color = opaca(BRANCO)
+                c.drawPath(Path().apply {
+                    for (i in 0..9) {
+                        val r = if (i % 2 == 0) 40.0 else 16.0
+                        val a = Math.PI * i / 5
+                        val x = (L / 2 + r * Math.sin(a)).toFloat(); val y = (108 - r * Math.cos(a)).toFloat()
+                        if (i == 0) moveTo(x, y) else lineTo(x, y)
+                    }
+                    close()
+                }, p)
+            }
+            Tipo.PEDAGIO -> {
+                p.color = opaca(AMARELO)
+                c.drawPath(Path().apply { moveTo(L / 2, 46f); lineTo(125f, 109f); lineTo(L / 2, 172f); lineTo(1f, 109f); close() }, p)
+                texto(c, "$", 135f, 74f, opaca(PRETO))
+            }
+        }
+        c.restore()
     }
 
     private fun manobra(c: Canvas, m: Manobra, cor: Int) {
@@ -157,7 +200,7 @@ object Desenho {
             }
             Manobra.PERIGO -> {
                 c.drawPath(Path().apply { moveTo(L / 2, 20f); lineTo(124f, 170f); lineTo(2f, 170f); close() }, cheio)
-                texto(c, "!", 160f, 120f, opaca(if (cor == opaca(PRETO)) AMARELO else PRETO))
+                texto(c, "!", 160f, 120f, opaca(PRETO))
             }
             Manobra.DESCONHECIDA -> texto(c, "?", 172f, 200f, cor)
         }

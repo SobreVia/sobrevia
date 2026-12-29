@@ -18,6 +18,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import java.time.ZonedDateTime
 
 /** Fica ligado durante a viagem: junta Maps + radares e manda para a pulseira. */
 class Painel : Service() {
@@ -27,6 +28,7 @@ class Painel : Service() {
     private var radar: RadarAFrente? = null
     private var radarEm = 0L
     private var acordado: PowerManager.WakeLock? = null
+    private val vivo = PainelVivo()
     private var velocidade = 0f
     private var testando = false
     private lateinit var decisor: Decisor
@@ -40,7 +42,7 @@ class Painel : Service() {
             DESLIGAR -> { stopSelf(); return START_NOT_STICKY }
             TESTAR -> { if (pulseira?.pronta == true) testar(); return START_NOT_STICKY }
         }
-        if (pulseira != null) { decisor.modo = modo(this); decisor.reiniciar(); return START_NOT_STICKY }
+        if (pulseira != null) { decisor.modo = modo(this); vivo.sempreAcesa = sempreAcesa(this); reiniciar(); return START_NOT_STICKY }
         val conf = Config.ler(this)
         val gps = tem(Manifest.permission.ACCESS_FINE_LOCATION)
         if (conf == null || !tem(Manifest.permission.BLUETOOTH_CONNECT)) { stopSelf(); return START_NOT_STICKY }
@@ -48,11 +50,13 @@ class Painel : Service() {
             if (gps) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
         startForeground(1, aviso("Iniciando…"), tipo)
         decisor = Decisor(modo(this))
+        vivo.sempreAcesa = sempreAcesa(this)
+        h.postDelayed(relogio, 1_000)
         Estado.ouvir(aoPasso)
         pulseira = Pulseira(this, conf) { texto, ok ->
             Estado.situacao(texto, ok)
             getSystemService(NotificationManager::class.java).notify(1, aviso(texto))
-            if (ok) { decisor.reiniciar(); atualizar() }
+            if (ok) { reiniciar(); atualizar() }
         }.also { it.ligar() }
         // Com o celular no bolso e a tela apagada, o Bluetooth precisa continuar. Limite: 14 horas.
         acordado = getSystemService(PowerManager::class.java)
@@ -87,6 +91,10 @@ class Painel : Service() {
         override fun onProviderEnabled(p: String) {}
     }
 
+    private val relogio = object : Runnable {
+        override fun run() { atualizar(); h.postDelayed(this, 1_000) }
+    }
+
     private fun atualizar() {
         if (testando) return
         val recente = SystemClock.elapsedRealtime() - radarEm < 5_000
@@ -95,33 +103,40 @@ class Painel : Service() {
 
     private fun executar(p: Passo?, r: RadarAFrente?, v: Float = 0f) {
         val b = pulseira?.takeIf { it.pronta } ?: return
-        when (val a = decisor.decidir(p, r, SystemClock.elapsedRealtime(), v)) {
-            is Acao.Mostrar -> {
-                Estado.quadro = a.quadro
-                when (decisor.modo) {
-                    Modo.SETA -> b.enviarMostrador(Desenho.mostrador(modelo, a.quadro))
-                    Modo.CHAMADA -> b.enviar(Protocolo.chamada("${a.titulo} ${a.texto}"))
-                    Modo.AVISO -> b.enviar(Protocolo.notificacao(a.titulo, a.texto))
+        val agora = SystemClock.elapsedRealtime()
+        if (decisor.modo == Modo.SETA) {
+            vivo.decidir(p, r, agora, v).forEach {
+                when (it) {
+                    is Comando.Imagem -> b.enviarMostrador(Desenho.mostrador(modelo, it.quadro))
+                    is Comando.Relogio -> b.acertarRelogio(ZonedDateTime.now().withHour(it.hora).withMinute(it.minuto).withSecond(0))
+                    Comando.Encerrar -> { b.acertarRelogio(ZonedDateTime.now()); b.enviarMostrador(Desenho.relogio(modelo)); b.acertarRelogio(ZonedDateTime.now()) }
+                    is Comando.Acender -> b.acender(it.texto)
                 }
             }
+            if (Estado.quadro != vivo.quadro) Estado.quadro = vivo.quadro
+            return
+        }
+        when (val a = decisor.decidir(p, r, agora)) {
+            is Acao.Mostrar -> b.enviar(
+                if (decisor.modo == Modo.CHAMADA) Protocolo.chamada("${a.titulo} ${a.texto}")
+                else Protocolo.notificacao(a.titulo, a.texto))
             Acao.Apagar -> b.enviar(Protocolo.fimChamada())
             null -> {}
         }
     }
 
-    /** Uma viagem simulada, pelo mesmo caminho de uma rota real. */
+    private fun reiniciar() { decisor.reiniciar(); vivo.reiniciar() }
+
+    /** Uma viagem simulada, segundo a segundo, pelo mesmo caminho de uma rota real. */
     private fun testar() {
         if (testando) return
         testando = true
-        decisor.reiniciar()
-        val roteiro = listOf(1200, 500, 300, 150, 30)
-        fun passo(m: Int) = Passo(if (m < 1000) "$m m" else "1,2 km", m, Manobra.ESQUERDA, "Vire à esquerda", "Rua Teste", "")
-        roteiro.forEachIndexed { n, m -> h.postDelayed({ executar(passo(m), null) }, n * 5_000L) }
-        val fim = roteiro.size * 5_000L
-        h.postDelayed({ executar(null, RadarAFrente(1, 400, 40), 10f) }, fim)
-        h.postDelayed({ executar(null, RadarAFrente(2, 700, 80), 26f) }, fim + 5_000)
-        h.postDelayed({ executar(null, RadarAFrente(3, 900, null, Tipo.POLICIA), 26f) }, fim + 10_000)
-        h.postDelayed({ executar(null, null); testando = false; decisor.reiniciar(); atualizar() }, fim + 16_000)
+        reiniciar()
+        fun em(s: Int, acao: () -> Unit) = h.postDelayed(acao, s * 1_000L)
+        fun passo(m: Int) = Passo("$m m", m, Manobra.ESQUERDA, "Vire à esquerda", "Rua Teste", "")
+        for (s in 0..45) em(s) { executar(passo(900 - s * 20), null, 20f) }
+        for (s in 0..19) em(46 + s) { executar(null, RadarAFrente(1, 400 - s * 20, 60), 20f) }
+        em(66) { testando = false; reiniciar(); atualizar() }
     }
 
     private fun aviso(texto: String): Notification {
@@ -144,10 +159,11 @@ class Painel : Service() {
         getSystemService(LocationManager::class.java).removeUpdates(local)
         val p = pulseira
         pulseira = null
-        if (p?.pronta == true && decisor.modo == Modo.CHAMADA) {
-            p.enviar(Protocolo.fimChamada())
-            Handler(Looper.getMainLooper()).postDelayed({ p.desligar() }, 500)
-        } else p?.desligar()
+        when {
+            p?.pronta != true || decisor.modo == Modo.AVISO -> p?.desligar()
+            decisor.modo == Modo.SETA -> p.encerrar(Desenho.relogio(modelo))
+            else -> { p.enviar(Protocolo.fimChamada()); Handler(Looper.getMainLooper()).postDelayed({ p.desligar() }, 500) }
+        }
         Estado.situacao("Desligado", false)
         super.onDestroy()
     }
@@ -157,6 +173,8 @@ class Painel : Service() {
         const val TESTAR = "testar"
         private fun prefs(c: Context) = c.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
         fun modo(c: Context) = Modo.entries.firstOrNull { it.name == prefs(c).getString("modo", null) } ?: Modo.SETA
+        fun sempreAcesa(c: Context) = prefs(c).getBoolean("sempreAcesa", false)
+        fun mudarTela(c: Context, sempre: Boolean) = prefs(c).edit().putBoolean("sempreAcesa", sempre).apply()
         fun mudarModo(c: Context, m: Modo) = prefs(c).edit().putString("modo", m.name).apply()
     }
 }

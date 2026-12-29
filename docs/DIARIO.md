@@ -59,8 +59,17 @@ As telas ganharam três fases (siga, curva, agora), e a velocidade do GPS passou
 
 Um teste de reconexão achou duas falhas: o preparo da conexão podia rodar duas vezes, e uma tela podia se perder na fila. Corrigidas, a pulseira reconectou três vezes seguidas em cerca de um segundo.
 
+### 15. A tela que apagava
+A pulseira apaga a tela em até 10 segundos e não tem comando para segurá-la. Reenviar a imagem a cada 3 segundos foi pior: só se via "sincronizando".
+
+A saída veio de uma série de testes olhando para a pulseira:
+- trocar a hora do relógio não mostra "sincronizando", então os números do mostrador podem virar distância;
+- vibração, imagem repetida e mudança de hora não acendem a tela; uma chamada acende;
+- os números só são redesenhados quando a chamada some, e 0,15 segundo basta.
+
+Com isso, o desenho vai uma vez por manobra e os metros baixam a cada 3 segundos. Ao desligar, o app deixa um relógio próprio com a hora certa.
+
 ## Próximos passos
-- [ ] Comparar notificação, chamada e música: tamanho da letra e tempo de tela acesa
 - [ ] Validar o app com uma rota em movimento
 - [ ] Reconhecer a seta pela imagem quando o texto não bastar
 - [ ] Validar os avisos de radar na rua

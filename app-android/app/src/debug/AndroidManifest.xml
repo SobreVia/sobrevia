@@ -3,5 +3,6 @@
     <application>
         <!-- So na versao de teste: mostra todos os desenhos juntos. O shell do adb consegue abrir. -->
         <activity android:name=".FolhaDeDesenhos" android:exported="true" android:permission="android.permission.DUMP" />
+        <activity android:name=".Controle" android:exported="true" android:permission="android.permission.DUMP" />
     </application>
 </manifest>
