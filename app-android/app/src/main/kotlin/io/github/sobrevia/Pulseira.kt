@@ -12,6 +12,8 @@ import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
 import java.util.UUID
 
 /** Conexao com a Mi Band 5: autentica, envia um pedaco por vez e reconecta sozinha. */
@@ -23,8 +25,10 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
     private var ligada = false
     private var ocupado = false
     private var falhas = 0
-    private val fila = ArrayDeque<ByteArray>()
+    private val fila = ArrayDeque<Pair<UUID, ByteArray>>()
     private var proxima: ByteArray? = null
+    private var mostrador: ByteArray? = null
+    private var proximoMostrador: ByteArray? = null
     var pronta = false
         private set
 
@@ -40,10 +44,10 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
     /** Se ainda houver um envio em curso, so a mensagem mais nova fica esperando. */
     fun enviar(dados: ByteArray) {
         if (!pronta) return
-        if (ocupado || fila.isNotEmpty()) proxima = dados else { enfileirar(dados); escrever() }
+        if (ocupado || fila.isNotEmpty() || mostrador != null) proxima = dados else { enfileirar(dados); escrever() }
     }
 
-    private fun enfileirar(d: ByteArray) { fila.addAll(Protocolo.pedacos(d, 0, mtu)) }
+    private fun enfileirar(d: ByteArray) { Protocolo.pedacos(d, 0, mtu).forEach { fila.add(CHUNK to it) } }
 
     private fun conectar() {
         if (!ligada) return
@@ -56,7 +60,7 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
     }
 
     private fun fechar() {
-        pronta = false; ocupado = false; fila.clear(); proxima = null; mtu = 23
+        pronta = false; ocupado = false; fila.clear(); proxima = null; mostrador = null; proximoMostrador = null; mtu = 23
         gatt?.let { it.disconnect(); it.close() }
         gatt = null
     }
@@ -75,22 +79,80 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
     }
     private val reconectar = Runnable { conectar() }
 
-    private fun car(servico: UUID, id: UUID) = gatt?.getService(servico)?.getCharacteristic(id)
+    /** Troca a tela inteira. Se ja houver uma indo, so a mais nova espera a vez. */
+    fun enviarMostrador(b: ByteArray) {
+        if (!pronta) return
+        if (mostrador != null) { proximoMostrador = b; return }
+        mostrador = b
+        fila.add(CONFIG to Mostrador.pacoteConfig(b))
+        fila.add(CONTROLE to Mostrador.pacoteInicio(b))
+        inicioEnvio = SystemClock.elapsedRealtime()
+        vigiar(20_000)
+        escrever()
+    }
+    private var inicioEnvio = 0L
+
+    private fun respostaMostrador(v: ByteArray) {
+        val b = mostrador ?: return
+        if (v.size < 3 || v[0] != 0x10.toByte()) return
+        if (v[2].toInt() != 1) { Log.w("SobreVia", "mostrador recusado: ${v.joinToString(" ") { "%02x".format(it) }}"); return fimMostrador() }
+        when (v[1].toInt()) {
+            1 -> {
+                fila.add(CONTROLE to byteArrayOf(3, 1))
+                val jaTem = v.size >= 11 && v.copyOfRange(3, 11).contentEquals(Mostrador.tamanhoECrc(b))
+                if (!jaTem) {
+                    b.toList().chunked(mtu - 3).forEachIndexed { n, p ->
+                        fila.add(DADOS to p.toByteArray())
+                        if (n % 100 == 99) fila.add(CONTROLE to byteArrayOf(0))
+                    }
+                    fila.add(CONTROLE to byteArrayOf(0))
+                }
+            }
+            3 -> fila.add(CONTROLE to byteArrayOf(4))
+            4 -> { Log.i("SobreVia", "mostrador em ${SystemClock.elapsedRealtime() - inicioEnvio} ms, mtu $mtu"); return fimMostrador() }
+        }
+        vigiar(20_000)
+        escrever()
+    }
+
+    private fun fimMostrador() {
+        h.removeCallbacks(estourou)
+        mostrador = null
+        fila.clear()
+        proximoMostrador?.let { proximoMostrador = null; enviarMostrador(it) } ?: escrever()
+    }
+
+    private fun car(id: UUID) = gatt?.services?.firstNotNullOfOrNull { it.getCharacteristic(id) }
+
+    private fun ouvir(id: UUID): Boolean {
+        val c = car(id) ?: return false
+        val d = c.getDescriptor(CCCD) ?: return false
+        gatt?.setCharacteristicNotification(c, true)
+        return gatt?.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothStatusCodes.SUCCESS
+    }
 
     private fun autenticar(valor: ByteArray): Boolean {
-        val c = car(S_AUTH, AUTH) ?: return false
+        val c = car(AUTH) ?: return false
         return gatt?.writeCharacteristic(c, valor, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) ==
             BluetoothStatusCodes.SUCCESS
     }
 
     private fun escrever() {
         if (ocupado || !pronta) return
-        val parte = fila.firstOrNull() ?: proxima?.let { proxima = null; enfileirar(it); fila.first() } ?: return
-        val c = car(S_PRINCIPAL, CHUNK) ?: return tentarDepois("Canal de texto ausente")
+        val parte = fila.firstOrNull() ?: proxima?.takeIf { mostrador == null }?.let { proxima = null; enfileirar(it); fila.first() } ?: return
+        val c = car(parte.first) ?: return tentarDepois("Canal da pulseira ausente")
+        val tipo = if (c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)
+            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         ocupado = true
-        val r = gatt?.writeCharacteristic(c, parte, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
+        val r = gatt?.writeCharacteristic(c, parte.second, tipo)
         if (r != BluetoothStatusCodes.SUCCESS) return tentarDepois("Falha no envio")
-        vigiar(6_000)
+        if (mostrador == null) vigiar(6_000)
+    }
+
+    private fun liberar() {
+        h.removeCallbacks(estourou)
+        falhas = 0; pronta = true
+        aoMudar("Pulseira conectada", true)
     }
 
     private val retorno = object : BluetoothGattCallback() {
@@ -111,25 +173,22 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) = noPrincipal(g) {
-            val c = car(S_AUTH, AUTH)
-            val d = c?.getDescriptor(CCCD)
-            if (c == null || d == null) { tentarDepois("Pulseira incompatível"); return@noPrincipal }
-            g.setCharacteristicNotification(c, true)
-            g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+            if (!ouvir(AUTH)) tentarDepois("Pulseira incompatível")
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) = noPrincipal(g) {
-            if (!autenticar(byteArrayOf(2, 0))) tentarDepois("Falha ao autenticar")
+            if (d.characteristic.uuid == CONTROLE) liberar()
+            else if (!autenticar(byteArrayOf(2, 0))) tentarDepois("Falha ao autenticar")
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, v: ByteArray) = noPrincipal(g) {
+            if (c.uuid == CONTROLE) { respostaMostrador(v); return@noPrincipal }
             if (c.uuid != AUTH || v.size < 3 || v[0] != 0x10.toByte()) return@noPrincipal
             when (v[1].toInt()) {
                 2 -> if (v.size < 19 || !autenticar(Protocolo.responderDesafio(conf.chave, v))) tentarDepois("Falha ao autenticar")
                 3 -> if (v[2].toInt() == 1) {
-                    h.removeCallbacks(estourou)
-                    falhas = 0; pronta = true
-                    aoMudar("Pulseira conectada", true)
+                    g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
+                    if (!ouvir(CONTROLE)) liberar()
                 } else {
                     ligada = false
                     h.removeCallbacks(estourou)
@@ -140,8 +199,8 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) = noPrincipal(g) {
-            if (c.uuid != CHUNK) return@noPrincipal
-            h.removeCallbacks(estourou)
+            if (c.uuid == AUTH) return@noPrincipal
+            if (mostrador == null) h.removeCallbacks(estourou) else vigiar(20_000)
             ocupado = false
             if (status != BluetoothGatt.GATT_SUCCESS) { tentarDepois("Falha no envio"); return@noPrincipal }
             fila.removeFirstOrNull()
@@ -152,10 +211,11 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
     companion object {
         private fun h16(s: String) = UUID.fromString("0000$s-0000-1000-8000-00805f9b34fb")
         private fun huami(s: String) = UUID.fromString("0000$s-0000-3512-2118-0009af100700")
-        private val S_PRINCIPAL = h16("fee0")
-        private val S_AUTH = h16("fee1")
         private val CCCD = h16("2902")
         private val AUTH = huami("0009")
         private val CHUNK = huami("0020")
+        private val CONFIG = huami("0003")
+        private val CONTROLE = huami("1531")
+        private val DADOS = huami("1532")
     }
 }

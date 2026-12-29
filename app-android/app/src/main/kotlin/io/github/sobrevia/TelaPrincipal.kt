@@ -14,6 +14,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -22,6 +23,7 @@ class TelaPrincipal : Activity() {
     private lateinit var previa: TextView
     private lateinit var detalhe: TextView
     private lateinit var situacao: TextView
+    private lateinit var imagem: ImageView
     private lateinit var mac: EditText
     private lateinit var chave: EditText
     private lateinit var salvar: Button
@@ -53,6 +55,7 @@ class TelaPrincipal : Activity() {
         }
         previa = texto(40f, R.color.placa)
         detalhe = texto(16f, R.color.faixa)
+        imagem = ImageView(this).apply { caixa.addView(this, LinearLayout.LayoutParams(-1, 620)) }
         situacao = texto(18f, R.color.faixa)
         mac = campo("Endereço da pulseira (AA:BB:…)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
         chave = campo("Chave (32 caracteres)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -64,7 +67,7 @@ class TelaPrincipal : Activity() {
         ligar = botao("Ligar painel") { alternar() }
         testar = botao("Testar na pulseira") { startService(Intent(this, Painel::class.java).setAction(Painel.TESTAR)) }
         modo = botao("") {
-            Painel.mudarModo(this, if (Painel.modo(this) == Modo.AVISO) Modo.CHAMADA else Modo.AVISO)
+            Painel.mudarModo(this, Modo.entries[(Painel.modo(this).ordinal + 1) % Modo.entries.size])
             if (ligado()) startService(Intent(this, Painel::class.java))
             mostrar()
         }
@@ -105,9 +108,12 @@ class TelaPrincipal : Activity() {
         listOf(ligar, modo).forEach { ver(it, configurada) }
         ver(testar, Estado.conectada)
         ligar.text = if (ligado()) "Desligar painel" else "Ligar painel"
-        modo.text = if (Painel.modo(this) == Modo.CHAMADA) "Modo: chamada" else "Modo: aviso"
+        modo.text = "Modo: ${Painel.modo(this).nome}"
         previa.text = p?.texto() ?: "SobreVia"
         situacao.text = Estado.texto
+        val q = Estado.quadro.takeIf { ligado() && Painel.modo(this) == Modo.SETA }
+        ver(imagem, q != null)
+        if (q != null) imagem.setImageBitmap(Desenho.imagem(q))
         detalhe.text = when {
             !leitura -> "Falta permitir a leitura do Maps"
             p == null -> "Inicie uma rota no Google Maps"

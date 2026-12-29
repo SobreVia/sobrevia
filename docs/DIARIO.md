@@ -51,10 +51,11 @@ AGPL-3.0, a mesma do Gadgetbridge.
 ### 12. O app fala com a pulseira
 A versão 0.5 conecta por Bluetooth, autentica, reconecta sozinha e avisa por faixas de distância (1000, 500, 300, 200, 100 e 30 m). Também procura radares à frente pelo GPS e tem um botão de teste. Os testes automáticos passam; falta o teste com a pulseira.
 
+### 13. A seta gigante
+O app conectou e avisou, mas o texto era pequeno demais para o guidão. A saída foi trocar a **tela inteira**: o app desenha a seta, monta um mostrador de 126×294 pontos e envia. A pulseira aceitou oito telas seguidas, em 0,9 a 2 segundos cada.
+
 ## Próximos passos
 - [ ] Comparar notificação, chamada e música: tamanho da letra e tempo de tela acesa
-- [ ] Se a letra continuar pequena, testar um mostrador próprio com seta grande
 - [ ] Validar o app com uma rota em movimento
 - [ ] Reconhecer a seta pela imagem quando o texto não bastar
-- [ ] Testar o envio do app com a pulseira
 - [ ] Validar os avisos de radar na rua

@@ -1,0 +1,22 @@
+name: Problema
+description: Algo não funcionou como deveria
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Não cole a chave da pulseira, o endereço Bluetooth nem rotas reais."
+  - type: textarea
+    id: descricao
+    attributes: { label: O que aconteceu, description: O que você fez, o que esperava e o que viu. }
+    validations: { required: true }
+  - type: input
+    id: pulseira
+    attributes: { label: Pulseira e firmware, placeholder: "Mi Band 5, 1.0.2.78" }
+    validations: { required: true }
+  - type: input
+    id: celular
+    attributes: { label: Celular e Android, placeholder: "Galaxy S23 Ultra, Android 17" }
+    validations: { required: true }
+  - type: dropdown
+    id: modo
+    attributes: { label: Modo, options: [Seta grande, Aviso, Chamada, Não se aplica] }

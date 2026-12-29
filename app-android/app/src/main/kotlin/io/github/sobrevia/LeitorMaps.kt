@@ -44,6 +44,9 @@ object Estado {
     private val ouvintes = mutableSetOf<() -> Unit>()
     @Volatile var atual: Passo? = null
         private set
+    /** Ultima tela mandada para a pulseira. */
+    var quadro: Quadro? = null
+        set(q) { field = q; principal.post(::avisar) }
     var texto = "Desligado"
         private set
     var conectada = false

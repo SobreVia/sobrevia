@@ -1,9 +1,9 @@
 package io.github.sobrevia
 
-enum class Modo { AVISO, CHAMADA }
+enum class Modo(val nome: String) { SETA("seta grande"), AVISO("aviso"), CHAMADA("chamada") }
 
 sealed interface Acao {
-    data class Mostrar(val titulo: String, val texto: String) : Acao
+    data class Mostrar(val titulo: String, val texto: String, val quadro: Quadro) : Acao
     data object Apagar : Acao
 }
 
@@ -23,8 +23,10 @@ class Decisor(var modo: Modo) {
         val usarRadar = radar != null && (curva == null || radar.metros <= curva)
         val metros = if (usarRadar) radar!!.metros else curva
         val mostrar = when {
-            usarRadar -> Acao.Mostrar("RADAR ${radar!!.limite ?: ""}".trim(), "${arredondar(radar.metros)} m")
-            passo != null -> Acao.Mostrar("${passo.manobra.seta} ${passo.distancia}".trim(), passo.rua.ifBlank { passo.instrucao })
+            usarRadar -> Acao.Mostrar("RADAR ${radar!!.limite ?: ""}".trim(), "${arredondar(radar.metros)} m",
+                Quadro(Manobra.FRENTE, radar.metros, true, radar.limite))
+            passo != null -> Acao.Mostrar("${passo.manobra.seta} ${passo.distancia}".trim(), passo.rua.ifBlank { passo.instrucao },
+                Quadro(passo.manobra, passo.metros))
             else -> null
         }
         if (mostrar == null || (metros != null && metros > LONGE)) {
@@ -32,7 +34,7 @@ class Decisor(var modo: Modo) {
             val nova = passo != null && chavePasso(passo) != chave
             if (nova) {
                 chave = chavePasso(passo!!); faixa = Int.MAX_VALUE
-                if (modo == Modo.AVISO) return enviar(mostrar!!, agora)
+                if (modo != Modo.CHAMADA) return enviar(mostrar!!, agora)
             }
             if (passo == null) chave = ""
             val aceso = ultimo != null

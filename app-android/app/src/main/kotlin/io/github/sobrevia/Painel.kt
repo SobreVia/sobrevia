@@ -27,6 +27,7 @@ class Painel : Service() {
     private var radarEm = 0L
     private var testando = false
     private lateinit var decisor: Decisor
+    private val modelo by lazy { assets.open("modelo.bin").use { it.readBytes() } }
     private val aoPasso: () -> Unit = { atualizar() }
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -86,9 +87,14 @@ class Painel : Service() {
     private fun executar(p: Passo?, r: RadarAFrente?) {
         val b = pulseira?.takeIf { it.pronta } ?: return
         when (val a = decisor.decidir(p, r, SystemClock.elapsedRealtime())) {
-            is Acao.Mostrar -> b.enviar(
-                if (decisor.modo == Modo.CHAMADA) Protocolo.chamada("${a.titulo} ${a.texto}")
-                else Protocolo.notificacao(a.titulo, a.texto))
+            is Acao.Mostrar -> {
+                Estado.quadro = a.quadro
+                when (decisor.modo) {
+                    Modo.SETA -> b.enviarMostrador(Desenho.mostrador(modelo, a.quadro))
+                    Modo.CHAMADA -> b.enviar(Protocolo.chamada("${a.titulo} ${a.texto}"))
+                    Modo.AVISO -> b.enviar(Protocolo.notificacao(a.titulo, a.texto))
+                }
+            }
             Acao.Apagar -> b.enviar(Protocolo.fimChamada())
             null -> {}
         }
@@ -101,10 +107,10 @@ class Painel : Service() {
         decisor.reiniciar()
         val roteiro = listOf(500, 300, 200, 100, 30)
         fun passo(m: Int) = Passo("$m m", m, Manobra.ESQUERDA, "Vire à esquerda", "Rua Teste", "")
-        roteiro.forEachIndexed { n, m -> h.postDelayed({ executar(passo(m), null) }, n * 4_000L) }
-        val fim = roteiro.size * 4_000L
+        roteiro.forEachIndexed { n, m -> h.postDelayed({ executar(passo(m), null) }, n * 5_000L) }
+        val fim = roteiro.size * 5_000L
         h.postDelayed({ executar(null, RadarAFrente(1, 300, 60)) }, fim)
-        h.postDelayed({ executar(null, null); testando = false; decisor.reiniciar(); atualizar() }, fim + 5_000)
+        h.postDelayed({ executar(null, null); testando = false; decisor.reiniciar(); atualizar() }, fim + 6_000)
     }
 
     private fun aviso(texto: String): Notification {
@@ -138,7 +144,7 @@ class Painel : Service() {
         const val DESLIGAR = "desligar"
         const val TESTAR = "testar"
         private fun prefs(c: Context) = c.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
-        fun modo(c: Context) = if (prefs(c).getBoolean("chamada", false)) Modo.CHAMADA else Modo.AVISO
-        fun mudarModo(c: Context, m: Modo) = prefs(c).edit().putBoolean("chamada", m == Modo.CHAMADA).apply()
+        fun modo(c: Context) = Modo.entries.firstOrNull { it.name == prefs(c).getString("modo", null) } ?: Modo.SETA
+        fun mudarModo(c: Context, m: Modo) = prefs(c).edit().putString("modo", m.name).apply()
     }
 }

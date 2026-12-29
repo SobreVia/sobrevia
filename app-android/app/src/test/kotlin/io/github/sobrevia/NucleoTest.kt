@@ -43,7 +43,7 @@ class NucleoTest {
 
     @Test fun radarMaisPertoTemPrioridade() {
         val d = Decisor(Modo.AVISO)
-        assertEquals(Acao.Mostrar("RADAR 60", "300 m"), d.decidir(passo(800), RadarAFrente(1, 298, 60), 0))
+        assertEquals(Acao.Mostrar("RADAR 60", "300 m", Quadro(Manobra.FRENTE, 298, true, 60)), d.decidir(passo(800), RadarAFrente(1, 298, 60), 0))
         assertEquals("→ 800 m", (d.decidir(passo(800), null, 1) as Acao.Mostrar).titulo)
         assertEquals("→ 200 m", (d.decidir(passo(200), RadarAFrente(1, 400, 60), 2) as Acao.Mostrar).titulo)
         assertEquals("RADAR", (d.decidir(null, RadarAFrente(2, 90, null), 3) as Acao.Mostrar).titulo)
@@ -62,6 +62,33 @@ class NucleoTest {
     @Test fun baseRealDeRadares() {
         val f = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "dados/radares_br.csv") }.first { it.exists() }
         assertEquals(10323, f.useLines { Radares(it).total })
+    }
+
+    private fun raiz(c: String) = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, c) }.first { it.exists() }
+
+    @Test fun mostradorRefazOModeloIgual() {
+        val m = raiz("app-android/app/src/main/assets/modelo.bin").readBytes()
+        val pontos = ByteArray(126 * 294) { i -> (m[0x120 + i / 126 * 32 + i % 126 / 4].toInt() shr (6 - 2 * (i % 126 % 4)) and 3).toByte() }
+        val cores = intArrayOf(0, 0x005029, 0x00E676, 0x80F2BA)
+        assertArrayEquals(m, Mostrador.montar(m, pontos, cores, apagarRelogio = false))
+        val novo = Mostrador.montar(m, pontos, cores)
+        assertEquals(m.size, novo.size)
+        assertArrayEquals("estrutura intacta", m.copyOfRange(22, 0x25E0), novo.copyOfRange(22, 0x25E0))
+        assertEquals("0108" + "6c5c0000", Mostrador.pacoteInicio(novo).hex().take(12))
+        assertEquals("390000ffffff", Mostrador.pacoteConfig(novo).hex().take(12))
+    }
+
+    @Test fun mostradorRecusaOutrosArquivos() {
+        assertThrows(IllegalArgumentException::class.java) { Mostrador.pacoteInicio(ByteArray(500)) }
+        assertThrows(IllegalArgumentException::class.java) { Mostrador.pacoteInicio("HMDX".toByteArray() + ByteArray(500) { 1 }) }
+    }
+
+    @Test fun quadro() {
+        assertEquals("480", Quadro(Manobra.DIREITA, 482).numero())
+        assertEquals("1,2 km", Quadro(Manobra.DIREITA, 1250).run { numero() + " " + unidade() })
+        assertEquals("12", Quadro(Manobra.DIREITA, 12300).numero())
+        assertTrue(Quadro(Manobra.DIREITA, 30).agora)
+        assertFalse(Quadro(Manobra.DIREITA, 30, radar = true).agora)
     }
 
     @Test fun config() {

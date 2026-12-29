@@ -1,10 +1,22 @@
 <p align="center"><img src="marca/png/capa.png" alt="SobreVia: sua pulseira velha, de volta à estrada"></p>
 
+<p align="center">
+  <a href="https://github.com/SobreVia/sobrevia/actions/workflows/testes.yml"><img alt="Testes" src="https://github.com/SobreVia/sobrevia/actions/workflows/testes.yml/badge.svg"></a>
+  <img alt="Android 13+" src="https://img.shields.io/badge/Android-13%2B-FFC20E">
+  <a href="LICENSE"><img alt="AGPL-3.0" src="https://img.shields.io/badge/licen%C3%A7a-AGPL--3.0-16181A"></a>
+  <a href="https://github.com/SobreVia/sobrevia/discussions"><img alt="Fórum" src="https://img.shields.io/badge/f%C3%B3rum-participe-FFC20E"></a>
+</p>
+
 # SobreVia
 
 Transforma uma **Xiaomi Mi Smart Band 5** em um painel de navegação para moto. O celular calcula a rota no Google Maps; a pulseira, presa ao guidão, mostra a próxima curva.
 
 > **Em desenvolvimento. Ainda não dá para usar na rua.** O app já tem o caminho completo, do Maps à pulseira, mas ele ainda não foi testado em uma viagem.
+
+<p align="center"><img src="marca/png/telas.png" width="680" alt="Telas da pulseira: setas de curva, retorno, rotatória, destino e radares, com a distância"></p>
+<p align="center"><i>As telas que o app desenha. Na hora de virar, o fundo fica amarelo.</i></p>
+
+> 🇺🇸 SobreVia turns an old Mi Band 5 into a motorcycle navigation display: it reads Google Maps turns on Android and draws them full screen on the band. Work in progress, Portuguese only for now.
 
 ## A história
 
@@ -27,7 +39,8 @@ O nome veio daí. **Sobrevida** é o tempo a mais que se ganha. **Via** é por o
 | Ler distância, instrução, rua e chegada do Google Maps | Lido de uma rota real (Galaxy S23 Ultra, Android 17, português) |
 | App Android com prévia na tela do celular | Compila e tem testes; falta validar em movimento |
 | Obter a chave da pulseira | Funciona com conta Google do Zepp Life |
-| Enviar texto para a pulseira | Funciona a partir do PC, com letra pequena; no app, falta testar com a pulseira |
+| Seta em tela cheia | A pulseira aceita a troca em 1 a 2 segundos; falta validar em movimento |
+| Avisos de texto | Funcionam, mas a letra é pequena |
 | Manter a tela da pulseira acesa | Em teste: é a principal dúvida do projeto |
 | Avisos de radar | No app, com testes automáticos; falta validar na rua. Pode avisar de um radar da pista contrária |
 | Waze | Fora da primeira versão |
@@ -66,13 +79,14 @@ Quer ajudar? Veja [como contribuir](CONTRIBUTING.md). Para entender as decisões
 - Monte e ajuste tudo com a moto parada. Na rua, só olhe de relance.
 - Os radares vêm de um mapa colaborativo: podem faltar, estar desatualizados ou valer para o outro sentido. Respeite a sinalização.
 - A chave da pulseira dá controle sobre ela. Trate-a como uma senha.
-- Este projeto não altera o firmware da pulseira.
+- Este projeto não altera o firmware da pulseira. O modo **seta grande** substitui o mostrador personalizado instalado nela; os de fábrica continuam.
 
 ## Créditos
 
 - [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge): referência do protocolo da pulseira
 - [huami-token](https://codeberg.org/argrento/huami-token) (MIT): acesso à chave pela conta
-- [miband5-ble](https://github.com/Erencv/miband5-ble) e [miband5-ai-desk-indicator](https://github.com/ljs700709/miband5-ai-desk-indicator) (MIT): protocolo na Band 5
+- [miband5-ai-desk-indicator](https://github.com/ljs700709/miband5-ai-desk-indicator) (MIT): envio de mostradores e o arquivo que serve de modelo
+- [miband5-ble](https://github.com/Erencv/miband5-ble) (MIT): protocolo na Band 5
 - [pulsarnav](https://github.com/Az-har/pulsarnav) (MIT) e [hud-bridge](https://github.com/Haphazard666/hud-bridge) (GPLv3): estudo das notificações do Maps e do Waze
 - Radares: © colaboradores do [OpenStreetMap](https://www.openstreetmap.org/copyright), licença ODbL
 - Fonte [Overpass](https://github.com/RedHatOfficial/Overpass), licença OFL
