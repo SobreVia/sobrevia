@@ -11,7 +11,7 @@
 
 Transforma uma **Xiaomi Mi Smart Band 5** em um painel de navegação para moto. O celular calcula a rota no Google Maps; a pulseira, presa ao guidão, mostra a próxima curva.
 
-> **Em desenvolvimento. Ainda não dá para usar na rua.** O app já tem o caminho completo, do Maps à pulseira, mas ele ainda não foi testado em uma viagem.
+> **Versão de testes.** Funciona sobre a mesa, com a pulseira real e uma viagem simulada. Ainda não foi testado em movimento: veja [o que foi testado](docs/TESTES.md).
 
 <p align="center"><img src="marca/png/telas.png" width="680" alt="Telas da pulseira: setas de curva, retorno, rotatória, destino e radares, com a distância"></p>
 <p align="center"><i>As telas que o app desenha. O fundo vermelho indica velocidade acima do limite.</i></p>
@@ -76,8 +76,9 @@ O app lê a notificação de navegação que o Maps já mostra. A posição do G
 ## Por onde começar
 
 1. [Obter a chave da pulseira](docs/CHAVE.md)
-2. [Testar a pulseira pelo PC](bancada/README.md)
-3. [Compilar o app](docs/COMPILAR.md)
+2. [Baixar o APK](https://github.com/SobreVia/sobrevia/releases) e [instalar](docs/INSTALAR.md)
+
+Para desenvolver: [compilar o app](docs/COMPILAR.md) e [testar a pulseira pelo PC](bancada/README.md).
 
 Quer ajudar? Veja [como contribuir](CONTRIBUTING.md). Para entender as decisões: [diário do projeto](docs/DIARIO.md), [como o painel funciona](docs/PAINEL.md) e [pesquisa técnica](docs/PESQUISA.md).
 
