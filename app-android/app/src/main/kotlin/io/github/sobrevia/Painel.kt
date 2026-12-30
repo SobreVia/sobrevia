@@ -18,6 +18,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Log
 import java.time.ZonedDateTime
 
 /** Fica ligado durante a viagem: junta Maps + radares e manda para a pulseira. */
@@ -31,6 +32,7 @@ class Painel : Service() {
     private val vivo = PainelVivo()
     private var velocidade = 0f
     private var testando = false
+    private var bateriaEm = 0L
     private lateinit var decisor: Decisor
     private val modelo by lazy { assets.open("modelo.bin").use { it.readBytes() } }
     private val aoPasso: () -> Unit = { atualizar() }
@@ -53,11 +55,11 @@ class Painel : Service() {
         vivo.sempreAcesa = sempreAcesa(this)
         h.postDelayed(relogio, 1_000)
         Estado.ouvir(aoPasso)
-        pulseira = Pulseira(this, conf) { texto, ok ->
+        pulseira = Pulseira(this, conf, { texto, ok ->
             Estado.situacao(texto, ok)
             getSystemService(NotificationManager::class.java).notify(1, aviso(texto))
-            if (ok) { reiniciar(); atualizar() }
-        }.also { it.ligar() }
+            if (ok) { bateriaEm = 0; reiniciar(); atualizar() }
+        }, { Log.i("SobreVia", "bateria $it%"); Estado.bateria = it }).also { it.ligar() }
         // Com o celular no bolso e a tela apagada, o Bluetooth precisa continuar. Limite: 14 horas.
         acordado = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sobrevia:painel").apply { acquire(14 * 3_600_000L) }
@@ -92,7 +94,12 @@ class Painel : Service() {
     }
 
     private val relogio = object : Runnable {
-        override fun run() { atualizar(); h.postDelayed(this, 1_000) }
+        override fun run() {
+            atualizar()
+            val agora = SystemClock.elapsedRealtime()
+            if ((bateriaEm == 0L || agora - bateriaEm > 300_000) && pulseira?.lerBateria() == true) bateriaEm = agora
+            h.postDelayed(this, 1_000)
+        }
     }
 
     private fun atualizar() {

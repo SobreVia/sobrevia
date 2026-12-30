@@ -17,6 +17,18 @@ Um arquivo de 23.660 bytes, enviado pelo canal de mostradores (tipo `0x08`), nun
 
 `11:35` aparece como **350 m** e `22:12` como **12 km**. A partir de 60 km, a distância vai desenhada no fundo.
 
+## Bateria e batimentos
+São campos nativos do formato: a pulseira preenche os números sozinha, sem o app.
+
+| Campo | Onde | Quando |
+|---|---|---|
+| Bateria (seção 9) | Canto superior direito: número e ícone de 9 níveis | Viagem e relógio |
+| Batimentos (seção 4, item 4) | Canto superior esquerdo | Só no relógio |
+
+Sem leitura, os batimentos mostram "--". `Mostrador.kt` acrescenta ao modelo 10 algarismos de 12×20, 9 ícones de 24×14 e o "--", e refaz o índice e a tabela de imagens. A descrição dos campos veio do projeto [watchface-js](https://github.com/Nadeflore/watchface-js).
+
+O app também lê a bateria pelo Bluetooth (canal `0006`), ao conectar e a cada 5 minutos, para mostrar no celular.
+
 ## O que acende e o que redesenha
 
 | Ação | Acende a tela | Atualiza os números |

@@ -47,6 +47,9 @@ object Estado {
     /** Ultima tela mandada para a pulseira. */
     var quadro: Quadro? = null
         set(q) { field = q; principal.post(::avisar) }
+    /** Bateria da pulseira, em %. */
+    var bateria: Int? = null
+        set(b) { field = b; principal.post(::avisar) }
     var texto = "Desligado"
         private set
     var conectada = false

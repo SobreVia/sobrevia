@@ -16,6 +16,8 @@
 
 **Frase:** "Sua pulseira velha, de volta à estrada."
 
+**No app:** `png/app.png` mostra a tela; `png/telas.png`, os desenhos da pulseira.
+
 **Arquivos:** `icone` (app), `logo-claro` (fundos claros ou amarelos), `logo-escuro` (fundos escuros), `simbolo` e `capa` (1280×640, imagem de compartilhamento do repositório).
 
 **Não faça:** girar ou espelhar o símbolo, trocar as cores, ou usar logos da Xiaomi, do Google ou do Waze junto dele.

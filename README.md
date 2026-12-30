@@ -58,6 +58,10 @@ O app lê a notificação de navegação que o Maps já mostra. A posição do G
 
 **As telas:** longe da curva, "siga em frente" com a distância e a próxima manobra; perto, a curva em tamanho grande. Perto de um radar, a placa com o limite, em fundo vermelho se você estiver acima dele. A velocidade do GPS antecipa os avisos na estrada.
 
+<p align="center"><img src="marca/png/app.png" width="300" alt="Tela do app SobreVia: prévia da pulseira, bateria, botão Ligar painel e lista de conferência"></p>
+
+**Bateria e batimentos:** a bateria da pulseira fica no canto durante a viagem. No relógio do fim, aparecem a bateria e os batimentos, preenchidos pela própria pulseira.
+
 **O truque:** enviar uma imagem leva 1 segundo e mostra "sincronizando". Por isso o desenho vai uma vez só, e os metros são o *relógio* da pulseira: 11h35 vira "350 m". Uma chamada de 0,15 segundo acende a tela e atualiza o número. No fim da viagem, o app deixa um relógio comum com a hora certa. Detalhes em [docs/PAINEL.md](docs/PAINEL.md).
 
 **Sem internet:** os pontos de alerta estão dentro do app. A rota depende do Google Maps: baixe antes o mapa offline da região.

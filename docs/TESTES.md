@@ -1,6 +1,6 @@
 # Testes
 
-O que foi testado, onde, como e o que ainda falta. Data: 29/12/2026, versão 0.22.
+O que foi testado, onde, como e o que ainda falta. Datas: 29 e 30/12/2026, versões 0.22 e 0.23.
 
 > **Nenhum teste foi feito em movimento.** Tudo abaixo aconteceu parado, sobre a mesa.
 
@@ -28,6 +28,8 @@ O registro do app mostra o que foi enviado. O que apareceu na tela foi conferido
 | Manter acesa | Chamada curta a cada 8 s | Ficou acesa |
 | Atualizar os metros | Mudar minuto, hora ou dia; chamada de 0,15 s | Só com a chamada |
 | Viagem simulada | Curva de 900 m a zero e radar de 60, a 72 km/h, 66 s | Aprovada |
+| Bateria no canto, na viagem (0.23) | Viagem simulada completa | Apareceu certo |
+| Bateria e batimentos no relógio (0.23) | Desligar o painel | Apareceu certo |
 | Fim da viagem | Desligar o painel | Relógio próprio, com a hora certa |
 
 **Falhas achadas e corrigidas:** preparo da conexão em duplicidade, tela que podia se perder na fila e imagem recusada sem nova tentativa.
@@ -43,7 +45,7 @@ O registro do app mostra o que foi enviado. O que apareceu na tela foi conferido
 
 Rodam a cada envio ao GitHub ([resultados](https://github.com/SobreVia/sobrevia/actions)).
 
-- **App, 19 testes:** leitura do Maps com o formato real capturado, manobras, distâncias, protocolo e autenticação, montagem do mostrador, distância pelo relógio, ritmo das telas em uma aproximação completa, radares só à frente, aviso de excesso, polícia, pedágio e fim da viagem.
+- **App, 20 testes:** leitura do Maps com o formato real capturado, manobras, distâncias, protocolo e autenticação, montagem do mostrador, campos de bateria e batimentos, distância pelo relógio, ritmo das telas em uma aproximação completa, radares só à frente, aviso de excesso, polícia, pedágio e fim da viagem.
 - **Bancada, 13 testes:** protocolo e programas que obtêm a chave.
 
 Para rodar: [COMPILAR.md](COMPILAR.md) e, em `bancada/`, `python -m unittest`.
@@ -53,6 +55,7 @@ Para rodar: [COMPILAR.md](COMPILAR.md) e, em `bancada/`, `python -m unittest`.
 - [ ] Uma volta real de moto: tempo dos avisos, vibração, leitura no sol
 - [ ] Radares, polícia e pedágios na rua
 - [ ] Bateria da pulseira e do celular em uma viagem longa
+- [ ] Batimentos e bateria mudando sozinhos no relógio, horas depois de desligar o app
 - [ ] Celular no bolso, com a tela apagada, por horas
 - [ ] Mapa offline do Google Maps
 - [ ] Outros celulares, outras versões do Android e outros firmwares

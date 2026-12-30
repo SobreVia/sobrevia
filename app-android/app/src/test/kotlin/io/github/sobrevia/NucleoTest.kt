@@ -104,6 +104,45 @@ class NucleoTest {
         assertEquals("0108" + "6c5c0000", Mostrador.pacoteInicio(novo).hex().take(12))
     }
 
+    /** Le o arquivo como a pulseira le: indice, secoes, tabela e imagens precisam fechar. */
+    @Test fun bateriaEBatimentosNoFormatoDaPulseira() {
+        fun varint(b: ByteArray, i: Int): Pair<Int, Int> { var o = i; var r = 0; var s = 0
+            while (true) { val c = b[o++].toInt(); r = r or ((c and 127) shl s); s += 7; if (c >= 0) return r to o } }
+        fun ler(b: ByteArray): List<Pair<Int, Any>> { var i = 0; val l = mutableListOf<Pair<Int, Any>>()
+            while (i < b.size) { val (k, a) = varint(b, i); val (v, d) = varint(b, a)
+                if (k and 7 == 2) { l += (k shr 3) to b.copyOfRange(d, d + v); i = d + v } else { l += (k shr 3) to v; i = d } }
+            return l }
+        fun sub(b: Any, n: Int) = ler(b as ByteArray).first { it.first == n }.second
+        fun nums(b: Any) = ler(b as ByteArray).map { it.second as Int }
+        fun u32(b: ByteArray, o: Int) = (0..3).sumOf { (b[o + it].toInt() and 255) shl (8 * it) }
+        val m = File("src/main/assets/modelo.bin").readBytes()
+        val extras = List(10) { Mostrador.Imagem(12, 20, ByteArray(240), intArrayOf(1, 2)) } +
+            List(9) { Mostrador.Imagem(24, 14, ByteArray(336), intArrayOf(1, 2)) } + Mostrador.Imagem(24, 20, ByteArray(480), intArrayOf(1, 2))
+        for (relogio in listOf(false, true)) {
+            val b = Mostrador.montar(m, ByteArray(126 * 294), IntArray(4), List(20) { ByteArray(42 * 60) }, relogio, extras)
+            val indice = ler(b.copyOfRange(0x57, 0x57 + u32(b, 0x53)))
+            assertEquals(if (relogio) listOf(1, 2, 3, 4, 9) else listOf(1, 2, 3, 9), indice.map { it.first })
+            val (corpo, imagens) = nums(indice[0].second)
+            val inicio = 0x57 + u32(b, 0x53)
+            val secoes = indice.drop(1).associate { (n, v) -> val (o, t) = nums(v); assertTrue(t <= u32(b, 0x4F)); n to b.copyOfRange(inicio + o, inicio + o + t) }
+            assertEquals(corpo, secoes.values.sumOf { it.size })
+            assertEquals(listOf(60, 3, 96, 23, 0x44, 0, 0, 22, 10), nums(sub(sub(secoes[9]!!, 1), 1)))
+            assertEquals(listOf(99, 6, 32, 9), nums(sub(secoes[9]!!, 2)))
+            if (relogio) { val pulso = sub(secoes[4]!!, 4)
+                assertEquals(listOf(21, 3, 57, 23, 0x42, 0, 0, 22, 10), nums(sub(pulso, 1))); assertEquals(41, sub(pulso, 3)) }
+            assertEquals(42, imagens)
+            var fim = inicio + corpo + 4 * imagens
+            for (n in 0 until imagens) { // uma imagem termina onde a outra comeca
+                val o = inicio + corpo + 4 * imagens + u32(b, inicio + corpo + 4 * n)
+                assertEquals(fim, o); assertEquals("424d6400", b.copyOfRange(o, o + 4).hex())
+                val h = u32(b, o + 6) and 0xFFFF; val linha = u32(b, o + 8) and 0xFFFF; val cores = u32(b, o + 12) and 0xFFFF
+                fim = o + 16 + 4 * cores + h * linha
+            }
+            assertEquals(b.size, fim)
+            assertEquals(Mostrador.crc(b.copyOfRange(22, b.size)), u32(b, 18))
+        }
+    }
+
     @Test fun relogioViraDistancia() {
         fun r(m: Int) = Quadro(Manobra.DIREITA, m).relogio()
         assertEquals(Comando.Relogio(11, 35), r(352))

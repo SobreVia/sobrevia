@@ -18,7 +18,8 @@ import java.util.UUID
 
 /** Conexao com a Mi Band 5: autentica, envia um pedaco por vez e reconecta sozinha. */
 @SuppressLint("MissingPermission") // Painel so cria esta classe com a permissao concedida.
-class Pulseira(private val ctx: Context, private val conf: Config, private val aoMudar: (String, Boolean) -> Unit) {
+class Pulseira(private val ctx: Context, private val conf: Config, private val aoMudar: (String, Boolean) -> Unit,
+    private val aoLerBateria: (Int) -> Unit = {}) {
     private val h = Handler(Looper.getMainLooper())
     private var gatt: BluetoothGatt? = null
     private var mtu = 23
@@ -162,6 +163,13 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
 
     private var recusas = 0
 
+    /** Pede o nivel da bateria, so quando nao ha imagem indo. Devolve se conseguiu pedir. */
+    fun lerBateria(): Boolean {
+        if (!pronta || mostrador != null || fila.isNotEmpty() || car(BATERIA) == null) return false
+        fila.add(BATERIA to ByteArray(0)); escrever()
+        return true
+    }
+
     private fun fimMostrador(liberarHora: Boolean = true) {
         h.removeCallbacks(estourou)
         mostrador = null
@@ -197,6 +205,10 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
         val parte = fila.removeFirstOrNull() ?: proxima?.takeIf { mostrador == null }?.let { proxima = null; enfileirar(it); fila.removeFirst() } ?: return
         if (parte.first == RELOGIO) Log.d("SobreVia", "hora na fila -> escrita")
         val c = car(parte.first) ?: return tentarDepois("Canal da pulseira ausente")
+        if (parte.first == BATERIA) { // leitura: se falhar, segue sem ela
+            if (gatt?.readCharacteristic(c) == true) { ocupado = true; vigiar(6_000) } else escrever()
+            return
+        }
         val tipo = if (c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)
             BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         ocupado = true
@@ -264,6 +276,14 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
             }
         }
 
+        override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, v: ByteArray, status: Int) = noPrincipal(g) {
+            if (c.uuid != BATERIA) return@noPrincipal
+            if (mostrador == null) h.removeCallbacks(estourou) else vigiar(20_000)
+            ocupado = false
+            if (status == BluetoothGatt.GATT_SUCCESS && v.size > 1 && v[1] in 0..100) aoLerBateria(v[1].toInt())
+            escrever()
+        }
+
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) = noPrincipal(g) {
             if (c.uuid == AUTH) return@noPrincipal
             if (mostrador == null) h.removeCallbacks(estourou) else vigiar(20_000)
@@ -279,6 +299,7 @@ class Pulseira(private val ctx: Context, private val conf: Config, private val a
         private fun huami(s: String) = UUID.fromString("0000$s-0000-3512-2118-0009af100700")
         private val CCCD = h16("2902")
         private val RELOGIO = h16("2a2b")
+        private val BATERIA = huami("0006")
         private val AUTH = huami("0009")
         private val CHUNK = huami("0020")
         private val CONFIG = huami("0003")

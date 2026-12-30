@@ -3,4 +3,8 @@
     <color name="placa">#FFC20E</color>
     <color name="asfalto">#16181A</color>
     <color name="faixa">#F4F1EA</color>
+    <color name="cartao">#23272A</color>
+    <color name="cartao_alto">#343A3E</color>
+    <color name="apagado">#A9ADAF</color>
+    <color name="certo">#4CC38A</color>
 </resources>

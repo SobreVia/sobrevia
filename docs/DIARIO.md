@@ -69,6 +69,11 @@ A saída veio de uma série de testes olhando para a pulseira:
 
 Com isso, o desenho vai uma vez por manobra e os metros baixam a cada 3 segundos. Ao desligar, o app deixa um relógio próprio com a hora certa.
 
+### 16. Bateria, batimentos e cara nova
+Desenhar a bateria na imagem seria fácil, mas o número ficaria parado depois da viagem. O formato da Mi Band 5 tem campos próprios para isso, e a pulseira os preenche sozinha. A distância e a seta desceram um pouco para abrir espaço.
+
+O app ganhou a identidade da marca: a pulseira em destaque sobre a placa amarela, a letra Overpass e a lista "Antes de sair", que confere as permissões.
+
 ## Próximos passos
 - [ ] Validar o app com uma rota em movimento
 - [ ] Reconhecer a seta pela imagem quando o texto não bastar

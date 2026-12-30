@@ -21,19 +21,19 @@ object Desenho {
         else if (q.radar && q.tipo == Tipo.RADAR) intArrayOf(PRETO, VERMELHO, BRANCO, 0x808080)
         else intArrayOf(PRETO, AMARELO, BRANCO, 0x806107)
 
-    /** Fundo: em cima fica o espaco da distancia, que vem pelo relogio. */
+    /** Fundo: em cima ficam os espacos da bateria e da distancia, que a pulseira preenche. */
     private fun fundo(q: Quadro): Bitmap {
         val bmp = Bitmap.createBitmap(Mostrador.LARGURA, Mostrador.ALTURA, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(opaca(if (q.excesso) VERMELHO else PRETO))
-        if (q.metros != null && !q.vivo) texto(c, "${q.metros / 1000} km", 56f, 60f, opaca(BRANCO))
+        if (q.metros != null && !q.vivo) texto(c, "${q.metros / 1000} km", 80f, 60f, opaca(BRANCO))
         if (q.radar) radar(c, q) else if (q.siga) {
-            c.save(); c.translate(L * 0.23f, 82f); c.scale(0.54f, 0.54f)
+            c.save(); c.translate(L * 0.25f, 97f); c.scale(0.5f, 0.5f)
             manobra(c, Manobra.FRENTE, opaca(BRANCO)); c.restore()
-            c.save(); c.translate(L * 0.21f, 186f); c.scale(0.58f, 0.58f)
+            c.save(); c.translate(L * 0.24f, 194f); c.scale(0.52f, 0.52f)
             manobra(c, q.manobra, opaca(AMARELO)); c.restore()
         } else {
-            c.save(); c.translate(0f, 100f)
+            c.save(); c.translate(0f, 109f)
             manobra(c, q.manobra, opaca(AMARELO)); c.restore()
         }
         return bmp
@@ -63,13 +63,52 @@ object Desenho {
         }
     }
 
+    private const val CORACAO_L = 17
+    private fun pequena(l: Int, a: Int, cor1: Int, cor2: Int, desenhar: (Canvas, Paint) -> Unit): Mostrador.Imagem {
+        val bmp = Bitmap.createBitmap(l, a, Bitmap.Config.ARGB_8888)
+        desenhar(Canvas(bmp), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textAlign = Paint.Align.CENTER; textSize = 25f
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        })
+        val px = IntArray(l * a).also { bmp.getPixels(it, 0, l, 0, 0, l, a) }
+        // Verde no desenho marca o enchimento da bateria; o resto vai pela transparencia.
+        return Mostrador.Imagem(l, a, ByteArray(px.size) {
+            val p = px[it]; val alfa = Color.alpha(p)
+            when { alfa < 80 -> 0; Color.red(p) < 80 || alfa < 170 -> 1; else -> 2 }
+        }, intArrayOf(cor1, cor2))
+    }
+
+    /** Algarismos pequenos, carga da bateria (9 niveis) e o traco de "sem leitura". */
+    private val extras by lazy {
+        (0..9).map { n -> pequena(Mostrador.DIGITO_L, Mostrador.DIGITO_A, 0x808080, BRANCO) { c, p ->
+            c.drawText("$n", Mostrador.DIGITO_L / 2f, 19f, p) } } +
+        (1..Mostrador.ICONES).map { n -> pequena(Mostrador.ICONE_L, Mostrador.ICONE_A, if (n <= 2) VERMELHO else 0x2ECC71, BRANCO) { c, p ->
+            p.isAntiAlias = false
+            c.drawRect(0f, 0f, 21f, 14f, p); c.drawRect(21f, 4f, 24f, 10f, p)
+            p.color = Color.TRANSPARENT; p.blendMode = android.graphics.BlendMode.SRC; c.drawRect(2f, 2f, 19f, 12f, p)
+            p.color = Color.GREEN; c.drawRect(3f, 3f, 3f + 15f * n / Mostrador.ICONES, 11f, p) } } +
+        pequena(24, Mostrador.DIGITO_A, 0x808080, BRANCO) { c, p -> c.drawRect(2f, 9f, 10f, 12f, p); c.drawRect(14f, 9f, 22f, 12f, p) }
+    }
+    private val extrasProntos by lazy { extras.map { i ->
+        Bitmap.createBitmap(IntArray(i.pontos.size) { val n = i.pontos[it].toInt(); if (n == 0) 0 else opaca(i.cores[n - 1]) }, i.l, i.a, Bitmap.Config.ARGB_8888)
+    } }
+
+    private fun Canvas.porBateria(nivel: Int?) {
+        if (nivel == null) return
+        val t = "$nivel"
+        t.forEachIndexed { i, d -> drawBitmap(extrasProntos[d - '0'], (Mostrador.X_BATERIA + (3 - t.length + i) * Mostrador.DIGITO_L).toFloat(), Mostrador.Y_TOPO.toFloat(), null) }
+        val n = (nivel * Mostrador.ICONES / 100).coerceIn(0, Mostrador.ICONES - 1)
+        drawBitmap(extrasProntos[10 + n], Mostrador.X_ICONE.toFloat(), Mostrador.Y_TOPO + 3f, null)
+    }
+
     /** Como vai aparecer na pulseira, com a distancia. */
-    fun imagem(q: Quadro): Bitmap = fundo(q).also { bmp ->
+    fun imagem(q: Quadro, bateria: Int? = null): Bitmap = fundo(q).also { bmp ->
+        Canvas(bmp).porBateria(bateria)
         val r = q.relogio() ?: return@also
         Canvas(bmp).run {
             fun por(n: Int, x: Int, y: Int) = drawBitmap(pecas[n - 1], x.toFloat(), y.toFloat(), null)
-            por(6 + r.hora / 10, Mostrador.X_FINAL, 0); por(8 + r.hora % 10, Mostrador.X_FINAL, Mostrador.Y_UNIDADE)
-            por(1 + r.minuto / 10, 0, 0); por(11 + r.minuto % 10, Mostrador.PECA_L, 0)
+            por(6 + r.hora / 10, Mostrador.X_FINAL, Mostrador.Y_DISTANCIA); por(8 + r.hora % 10, Mostrador.X_FINAL, Mostrador.Y_UNIDADE)
+            por(1 + r.minuto / 10, 0, Mostrador.Y_DISTANCIA); por(11 + r.minuto % 10, Mostrador.PECA_L, Mostrador.Y_DISTANCIA)
         }
     }
 
@@ -80,13 +119,23 @@ object Desenho {
         c.save(); c.translate(L * 0.35f, 184f); c.scale(0.3f, 0.3f)
         manobra(c, Manobra.DIREITA, opaca(AMARELO)); c.restore()
         texto(c, "SobreVia", 270f, 26f, opaca(AMARELO))
+        // Coracao dos batimentos; o numero ao lado e da pulseira.
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = opaca(VERMELHO) }
+        c.drawPath(Path().apply {
+            val x = 2f; val y = Mostrador.Y_TOPO + 3f; val l = CORACAO_L.toFloat()
+            moveTo(x + l / 2, y + 15f); lineTo(x, y + 6f); quadTo(x - 0.5f, y, x + l / 4, y); quadTo(x + l / 2, y, x + l / 2, y + 4f)
+            quadTo(x + l / 2, y, x + l * 3 / 4, y); quadTo(x + l + 0.5f, y, x + l, y + 6f); close()
+        }, p)
         return bmp
     }
 
     /** Relogio comum que fica na pulseira quando a viagem acaba. */
-    fun relogio(modelo: ByteArray) = codificar(modelo, fundoRelogio(), cores(Quadro(Manobra.DIREITA, 0)), true)
+    fun relogio(modelo: ByteArray) = codificar(modelo, fundoRelogio(), intArrayOf(PRETO, AMARELO, VERMELHO, 0x806107), true)
 
-    fun imagemRelogio(hora: Int, minuto: Int): Bitmap = fundoRelogio().also { bmp ->
+    fun imagemRelogio(hora: Int, minuto: Int, bateria: Int? = null, pulso: Int? = null): Bitmap = fundoRelogio().also { bmp ->
+        Canvas(bmp).porBateria(bateria)
+        if (pulso == null) Canvas(bmp).drawBitmap(extrasProntos.last(), Mostrador.X_PULSO.toFloat(), Mostrador.Y_TOPO.toFloat(), null)
+        else "$pulso".forEachIndexed { i, d -> Canvas(bmp).drawBitmap(extrasProntos[d - '0'], (Mostrador.X_PULSO + i * Mostrador.DIGITO_L).toFloat(), Mostrador.Y_TOPO.toFloat(), null) }
         Canvas(bmp).run {
             fun por(n: Int, x: Int, y: Int) = drawBitmap(pecas[10 + n], (Mostrador.X_RELOGIO + x).toFloat(), y.toFloat(), null)
             por(hora / 10, 0, Mostrador.Y_HORA); por(hora % 10, Mostrador.PECA_L, Mostrador.Y_HORA)
@@ -99,7 +148,7 @@ object Desenho {
     private fun codificar(modelo: ByteArray, bmp: Bitmap, cores: IntArray, relogio: Boolean): ByteArray {
         val px = IntArray(Mostrador.LARGURA * Mostrador.ALTURA)
         bmp.getPixels(px, 0, Mostrador.LARGURA, 0, 0, Mostrador.LARGURA, Mostrador.ALTURA)
-        return Mostrador.montar(modelo, ByteArray(px.size) { proxima(px[it], cores) }, cores, pontosPecas, relogio)
+        return Mostrador.montar(modelo, ByteArray(px.size) { proxima(px[it], cores) }, cores, pontosPecas, relogio, extras)
     }
 
     private fun proxima(p: Int, cores: IntArray): Byte = cores.indices.minByOrNull {
